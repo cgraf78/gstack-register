@@ -99,9 +99,9 @@ _assert_file_content() {
 # symlinks and intentionally exercise failure paths.
 _GSTACK_REGISTER_TEST_ROOT=$(mktemp -d \
   "${TMPDIR:-/tmp}/gstack-register-test.XXXXXXXX") || {
-  printf 'gstack-register test: could not create temporary root\n' >&2
-  exit 1
-}
+    printf 'gstack-register test: could not create temporary root\n' >&2
+    exit 1
+  }
 case "$_GSTACK_REGISTER_TEST_ROOT" in
   "${TMPDIR:-/tmp}"/gstack-register-test.*) ;;
   *)
