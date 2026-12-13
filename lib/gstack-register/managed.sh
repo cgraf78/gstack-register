@@ -64,7 +64,7 @@ _gstack_register_legacy_managed_marker() {
 
 _gstack_register_dir_has_managed_marker() {
   [[ -f "$(_gstack_register_managed_marker "$1")" ||
-  -f "$(_gstack_register_legacy_managed_marker "$1")" ]]
+    -f "$(_gstack_register_legacy_managed_marker "$1")" ]]
 }
 
 _gstack_register_mark_managed_dir() {

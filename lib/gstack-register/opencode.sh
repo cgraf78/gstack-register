@@ -142,9 +142,9 @@ _gstack_register_write_opencode_skill_md() {
     }
     { print rewrite_runtime_paths($0) }
   ' "$src/SKILL.md" >"$tmp" || {
-    _gstack_register_remove_temp "$tmp" || true
-    return 1
-  }
+      _gstack_register_remove_temp "$tmp" || true
+      return 1
+    }
 
   if [ -f "$dst/SKILL.md" ] && _gstack_register_files_equal "$tmp" "$dst/SKILL.md"; then
     _gstack_register_remove_temp "$tmp" || true
