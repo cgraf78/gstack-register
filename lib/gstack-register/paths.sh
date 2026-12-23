@@ -126,6 +126,12 @@ _gstack_register_grok_skills_dir() {
   _gstack_register_home_path .grok/skills
 }
 
+# Pi's default directory. One moved by PI_CODING_AGENT_DIR belongs to a single run
+# of Pi.
+_gstack_register_pi_skills_dir() {
+  _gstack_register_home_path .pi/agent/skills
+}
+
 _gstack_register_opencode_skills_dir() {
   local config_home
   config_home=$(_gstack_register_config_home) || return 1
@@ -163,7 +169,7 @@ _GSTACK_REGISTER_GROK_ALLOW_ACTIVE=''
 _GSTACK_REGISTER_GENERATED_SKILL_VERSION='gstack-register-skill-v1'
 _GSTACK_REGISTER_GROK_SKILL_VERSION='gstack-register-grok-skill-v2'
 _GSTACK_REGISTER_OPENCODE_SKILL_VERSION='gstack-register-opencode-skill-v1'
-_GSTACK_REGISTER_SKILLS_INDEX_VERSION='gstack-register-skills-index-v1'
+_GSTACK_REGISTER_SKILLS_INDEX_VERSION='gstack-register-skills-index-v2'
 # v2: Grok allowlist is a source input and Grok dests are rewritten copies.
 # A v1 watch inventory can still look current after that contract change.
 # v3: the caller chooses the Claude target. A v2 cache recorded Claude as absent
@@ -171,11 +177,12 @@ _GSTACK_REGISTER_SKILLS_INDEX_VERSION='gstack-register-skills-index-v1'
 # look current to a caller that wants them removed.
 # v4: Gemini is no longer a target. An older cache would look current and keep
 # the sync from removing what was registered for it.
-_GSTACK_REGISTER_REGISTRATION_CACHE_VERSION='gstack-register-registration-v4'
+# v5: Pi is a target, and the index has a row for it.
+_GSTACK_REGISTER_REGISTRATION_CACHE_VERSION='gstack-register-registration-v5'
 # Every agent the provider can register. The watch fast path requires each of
 # these to be inventoried in the cache, so a cache written before an agent
 # gained support can never read as current once that agent appears.
-_GSTACK_REGISTER_KNOWN_AGENTS=(claude codex muse opencode grok)
+_GSTACK_REGISTER_KNOWN_AGENTS=(claude codex muse opencode grok pi)
 _GSTACK_REGISTER_TARGET_FRESHNESS_CACHE_FILE=''
 
 _gstack_register_cksum_file() {
@@ -251,6 +258,7 @@ _gstack_register_has_agent() {
     # Grok's CLI is `grok`. A generic `agent` executable is too common to
     # treat as this runtime.
     grok) command -v grok >/dev/null 2>&1 ;;
+    pi) command -v pi >/dev/null 2>&1 ;;
     *) return 1 ;;
   esac
 }
@@ -309,6 +317,7 @@ _gstack_register_validate_runtime_paths() {
   _gstack_register_skill_grok_allow_file >/dev/null || return 1
   _gstack_register_codex_skills_dir >/dev/null || return 1
   _gstack_register_grok_skills_dir >/dev/null || return 1
+  _gstack_register_pi_skills_dir >/dev/null || return 1
   _gstack_register_muse_skills_dir >/dev/null || return 1
   _gstack_register_opencode_skills_dir >/dev/null || return 1
   _gstack_register_gemini_extension_dir >/dev/null || return 1

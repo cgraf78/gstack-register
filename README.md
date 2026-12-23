@@ -6,7 +6,7 @@
 [![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20WSL%20%7C%20Termux-lightgrey)](#requirements)
 
 `gstack-register` exposes an existing [gstack](https://github.com/garrytan/gstack)
-checkout to Claude, Codex, Grok, Muse, and OpenCode without running gstack's
+checkout to Claude, Codex, Grok, Muse, OpenCode, and Pi without running gstack's
 heavier setup or requiring Bun. It generates the agent-specific skill shapes, repairs
 managed links, preserves unrelated skills on collisions, and caches a proven
 steady state for inexpensive repeated syncs.
@@ -145,8 +145,10 @@ Agent-visible registrations are:
 - Claude: `$HOME/.claude/skills/gstack-*`;
 - Codex: `$HOME/.codex/skills/gstack-*`;
 - Grok: `$HOME/.grok/skills/gstack-*`;
-- Muse: `$XDG_CONFIG_HOME/muse/skills/gstack-*`; and
-- OpenCode: `$XDG_CONFIG_HOME/opencode/skills/gstack` and `gstack-*`.
+- Muse: `$XDG_CONFIG_HOME/muse/skills/gstack-*`;
+- OpenCode: `$XDG_CONFIG_HOME/opencode/skills/gstack` and `gstack-*`; and
+- Pi: `$HOME/.pi/agent/skills/gstack-*`. A directory that `PI_CODING_AGENT_DIR` names
+  gets none. Only links into the shared tree count as managed there.
 
 Muse entries are not links: Muse owns its skills directory, so `sync` installs
 copies of the shared generated skills with `muse skills install --force` and
@@ -156,8 +158,8 @@ it or its `SKILL.md` differs from the generated tree.
 
 The Claude-compatible target is maintained on every sync unless
 `GSTACK_REGISTER_CLAUDE` says otherwise: Claude Code can run without a `claude`
-command, and other programs can read that directory. Codex, Grok, Muse, and
-OpenCode targets are maintained only while their corresponding command is
+command, and other programs can read that directory. Codex, Grok, Muse,
+OpenCode, and Pi targets are maintained only while their corresponding command is
 available; managed targets are removed when an agent disappears. Unmanaged paths
 with the same names are warned about and preserved.
 

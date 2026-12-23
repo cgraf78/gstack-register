@@ -142,6 +142,13 @@ _gstack_register_skill_dir_is_managed() {
   [[ -d "$dst" ]] && _gstack_register_skill_md_is_managed "$dst/SKILL.md"
 }
 
+# Only links into the generated tree were ever put into Pi's folder. A copied
+# skill or a link into the checkout there is the user's, although the same thing
+# could be ours in the folder of an agent that was registered in older ways.
+_gstack_register_pi_skill_is_managed() {
+  [[ -L "$1" ]] && _gstack_register_points_to_generated_skills "$(readlink "$1")"
+}
+
 _gstack_register_remove_skill_link() {
   local dst="$1" link_dest
   if [[ -L "$dst" ]]; then

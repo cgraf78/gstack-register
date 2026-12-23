@@ -1003,6 +1003,70 @@ _gstack_resync() {
   rm -f "$_gstack_merge_home/.cache/gstack-register/registration-v1"
   gstack_register_sync 2>&1
 }
+
+echo "=== gstack pi ==="
+_gstack_pi_skills="$_gstack_merge_home/.pi/agent/skills"
+_gstack_pi_shared="$_gstack_merge_home/.local/share/gstack-register/skills"
+_gstack_pi_command() {
+  printf '#!/usr/bin/env bash\nexit 0\n' >"$_gstack_merge_agent_bin/pi"
+  chmod +x "$_gstack_merge_agent_bin/pi"
+}
+gstack_register_sync >/dev/null
+_assert_path_missing "gstack pi: no folder without the command" "$_gstack_merge_home/.pi"
+_assert_contains "gstack pi: starts from a current cache" \
+  "registration current" "$(gstack_register_sync)"
+_gstack_pi_command
+gstack_register_sync >/dev/null
+_assert_eq "gstack pi: a new Pi gets links to the shared skills" \
+  "$_gstack_pi_shared/gstack-qa" "$(readlink "$_gstack_pi_skills/gstack-qa")"
+rm -f "$_gstack_pi_skills/gstack-qa"
+gstack_register_sync >/dev/null
+_assert_file_exists "gstack pi: a removed link comes back" "$_gstack_pi_skills/gstack-qa/SKILL.md"
+# A link made in the same moment as the cache can look older than it.
+ln -s "$_gstack_pi_shared/gstack-gone" "$_gstack_pi_skills/gstack-gone"
+sleep 1.1
+gstack_register_sync >/dev/null
+_assert_path_missing "gstack pi: a stale link goes" "$_gstack_pi_skills/gstack-gone"
+mkdir -p "$_gstack_pi_skills/mine"
+printf -- '---\nname: mine\n---\n' >"$_gstack_pi_skills/mine/SKILL.md"
+rm -f "$_gstack_merge_agent_bin/pi"
+gstack_register_sync >/dev/null
+_assert_path_missing "gstack pi: links go with the command" "$_gstack_pi_skills/gstack-qa"
+_assert_file_exists "gstack pi: another user skill stays" "$_gstack_pi_skills/mine/SKILL.md"
+mkdir "$_gstack_pi_skills/gstack-qa"
+printf -- '---\nname: gstack-qa\n---\nuser\n' >"$_gstack_pi_skills/gstack-qa/SKILL.md"
+_gstack_pi_command
+_assert_contains "gstack pi: warns about a user's skill of the same name" \
+  "skipping unmanaged Pi skill at $_gstack_pi_skills/gstack-qa" "$(gstack_register_sync 2>&1)"
+_assert_contains "gstack pi: a user's skill of the same name stays" \
+  user "$(cat "$_gstack_pi_skills/gstack-qa/SKILL.md")"
+# Only links into the generated tree are ours, with and without the command.
+rm -rf "$_gstack_pi_skills/gstack-qa"
+cp -RL "$_gstack_pi_shared/gstack-qa" "$_gstack_pi_skills/gstack-qa"
+cp -RL "$_gstack_pi_shared/gstack-qa" "$_gstack_pi_skills/copy"
+mkdir "$_gstack_pi_skills/mixed"
+ln -s "$_gstack_merge_repo/qa/SKILL.md" "$_gstack_pi_skills/mixed/SKILL.md"
+touch "$_gstack_pi_skills/gstack-qa/notes" "$_gstack_pi_skills/copy/notes" "$_gstack_pi_skills/mixed/notes"
+ln -s "$_gstack_merge_repo/qa" "$_gstack_pi_skills/checkout"
+for _gstack_pi_state in present gone; do
+  [[ $_gstack_pi_state == present ]] || rm -f "$_gstack_merge_agent_bin/pi"
+  _gstack_resync >/dev/null
+  for _gstack_pi_own in gstack-qa copy mixed; do
+    _assert_file_exists "gstack pi: a user's $_gstack_pi_own stays ($_gstack_pi_state)" \
+      "$_gstack_pi_skills/$_gstack_pi_own/notes"
+  done
+  _assert_file_exists "gstack pi: a user's link to the checkout stays ($_gstack_pi_state)" \
+    "$_gstack_pi_skills/checkout/SKILL.md"
+done
+rm -rf "$_gstack_merge_home/.pi"
+mkdir -p "$_gstack_merge_home/.pi/agent"
+ln -s "$_gstack_merge_home/.claude/skills" "$_gstack_pi_skills"
+for _gstack_pi_claude in yes keep; do
+  GSTACK_REGISTER_CLAUDE=$_gstack_pi_claude _gstack_resync >/dev/null
+  _assert_file_exists "gstack pi: a folder shared with Claude keeps its skills ($_gstack_pi_claude)" \
+    "$_gstack_merge_home/.claude/skills/gstack-qa/SKILL.md"
+done
+rm -rf "$_gstack_merge_home/.pi"
 _gstack_gemini_dir="$_gstack_gemini_ext/gstack"
 mkdir -p "$_gstack_gemini_dir"
 printf '{"name":"gstack"}\n' >"$_gstack_gemini_dir/gemini-extension.json"
@@ -1787,6 +1851,7 @@ SH
     muse) _assert_file_exists "agreement: muse registers its skill" "$_agree_h/.config/muse/skills/gstack-qa/SKILL.md" ;;
     opencode) _assert_file_exists "agreement: opencode registers its skill" "$_agree_h/.config/opencode/skills/gstack-qa/SKILL.md" ;;
     grok) _assert_file_exists "agreement: grok registers its skill" "$_agree_h/.grok/skills/gstack-qa/SKILL.md" ;;
+    pi) _assert_file_exists "agreement: pi registers its skill" "$_agree_h/.pi/agent/skills/gstack-qa/SKILL.md" ;;
     *) _fail "agreement: no registration marker defined for $agent" ;;
   esac
 done

@@ -7,7 +7,7 @@ gstack-register owns behavior reusable across configuration managers:
 - source-skill discovery, name normalization, built-in non-skill exclusions,
   user exclusion parsing, and the optional Grok allowlist;
 - shared, Grok, and OpenCode-specific generated skill transforms;
-- Claude, Codex, Grok, Muse, and OpenCode registration shapes;
+- Claude, Codex, Grok, Muse, OpenCode, and Pi registration shapes;
 - agent availability, managed ownership markers, collision policy, stale
   cleanup, and uninstall;
 - source and target fingerprints, warm-cache validation, and repair; and

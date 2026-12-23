@@ -111,7 +111,7 @@ _gstack_register_emit_target_entry() {
 
 _gstack_register_emit_unexpected_managed_targets() {
   local gstack_dir="$1" generated_dir="$2" claude_dir="$3" codex_dir="$4"
-  local opencode_dir="$5" muse_dir="$6" grok_dir="$7"
+  local opencode_dir="$5" muse_dir="$6" grok_dir="$7" pi_dir="$8"
   local opencode_generated_dir dst base
   opencode_generated_dir=$(_gstack_register_opencode_generated_skills_dir)
 
@@ -163,6 +163,13 @@ _gstack_register_emit_unexpected_managed_targets() {
 
   while IFS= read -r dst; do
     base=${dst##*/}
+    [ -n "${_GSTACK_REGISTER_SOURCE_CODEX_NAME_EXISTS[$base]+x}" ] && continue
+    _gstack_register_pi_skill_is_managed "$dst" || continue
+    printf 'unexpected-target\tpi/%s\t%s\n' "$base" "$dst"
+  done < <(_gstack_register_each_prefixed_skill_target "$pi_dir")
+
+  while IFS= read -r dst; do
+    base=${dst##*/}
     [ -f "$opencode_generated_dir/$base/SKILL.md" ] && continue
     _gstack_register_skill_dir_is_managed "$dst" || continue
     printf 'unexpected-target\topencode/%s\t%s\n' "$base" "$dst"
@@ -171,7 +178,7 @@ _gstack_register_emit_unexpected_managed_targets() {
 
 _gstack_register_target_fingerprint() {
   local gstack_dir="$1"
-  local claude_dir codex_dir grok_dir muse_dir opencode_dir opencode_root
+  local claude_dir codex_dir grok_dir muse_dir opencode_dir opencode_root pi_dir
   local opencode_generated_dir
   local generated_dir
   local i name link_name asset rel skill_dir
@@ -180,6 +187,7 @@ _gstack_register_target_fingerprint() {
   codex_dir="$(_gstack_register_codex_skills_dir)"
   grok_dir="$(_gstack_register_grok_skills_dir)"
   muse_dir="$(_gstack_register_muse_skills_dir)"
+  pi_dir="$(_gstack_register_pi_skills_dir)"
   opencode_dir="$(_gstack_register_opencode_skills_dir)"
   opencode_root="$opencode_dir/gstack"
   opencode_generated_dir=$(_gstack_register_opencode_generated_skills_dir)
@@ -269,6 +277,15 @@ _gstack_register_target_fingerprint() {
       _gstack_register_emit_target_entry "$muse_dir" "muse"
     fi
 
+    if _gstack_register_has_agent pi; then
+      for i in "${!_GSTACK_REGISTER_SOURCE_SKILL_NAMES[@]}"; do
+        link_name="${link_names[$i]}"
+        _gstack_register_is_umbrella_link "$link_name" && continue
+        _gstack_register_emit_target_entry "$pi_dir/$link_name" "pi/$link_name"
+        _gstack_register_emit_target_entry "$pi_dir/$link_name/SKILL.md" "pi/$link_name/SKILL.md"
+      done
+    fi
+
     if _gstack_register_has_agent opencode; then
       _gstack_register_emit_target_entry "$opencode_generated_dir" "opencode-generated"
       _gstack_register_emit_target_entry "$opencode_generated_dir/.gstack-register-managed" \
@@ -302,7 +319,7 @@ _gstack_register_target_fingerprint() {
 
     _gstack_register_emit_unexpected_managed_targets \
       "$gstack_dir" "$generated_dir" "$claude_dir" "$codex_dir" \
-      "$opencode_dir" "$muse_dir" "$grok_dir"
+      "$opencode_dir" "$muse_dir" "$grok_dir" "$pi_dir"
   } 2>/dev/null | LC_ALL=C sort | _gstack_register_hash_stream
 }
 
@@ -455,7 +472,7 @@ _gstack_register_emit_source_watch_entries() {
 
 _gstack_register_emit_target_watch_entries() {
   local gstack_dir="$1"
-  local claude_dir codex_dir grok_dir muse_dir opencode_dir opencode_root
+  local claude_dir codex_dir grok_dir muse_dir opencode_dir opencode_root pi_dir
   local opencode_generated_dir
   local generated_dir
   local i name link_name asset rel skill_dir
@@ -464,6 +481,7 @@ _gstack_register_emit_target_watch_entries() {
   codex_dir="$(_gstack_register_codex_skills_dir)"
   grok_dir="$(_gstack_register_grok_skills_dir)"
   muse_dir="$(_gstack_register_muse_skills_dir)"
+  pi_dir="$(_gstack_register_pi_skills_dir)"
   opencode_dir="$(_gstack_register_opencode_skills_dir)"
   opencode_root="$opencode_dir/gstack"
   opencode_generated_dir=$(_gstack_register_opencode_generated_skills_dir)
@@ -477,6 +495,7 @@ _gstack_register_emit_target_watch_entries() {
   _gstack_register_emit_watch_entry "$codex_dir"
   _gstack_register_emit_watch_entry "$grok_dir"
   _gstack_register_emit_watch_entry "$muse_dir"
+  _gstack_register_emit_watch_entry "$pi_dir"
   _gstack_register_emit_watch_entry "$generated_dir"
   _gstack_register_emit_watch_entry "$opencode_dir"
   _gstack_register_emit_watch_entry "$opencode_generated_dir"
@@ -535,6 +554,13 @@ _gstack_register_emit_target_watch_entries() {
     _gstack_register_emit_watch_entry "$muse_dir/$link_name"
     _gstack_register_emit_watch_entry "$muse_dir/$link_name/.gstack-register-managed"
     _gstack_register_emit_watch_entry "$muse_dir/$link_name/SKILL.md"
+  done
+
+  for i in "${!_GSTACK_REGISTER_SOURCE_SKILL_NAMES[@]}"; do
+    link_name="${link_names[$i]}"
+    _gstack_register_is_umbrella_link "$link_name" && continue
+    _gstack_register_emit_watch_entry "$pi_dir/$link_name"
+    _gstack_register_emit_watch_entry "$pi_dir/$link_name/SKILL.md"
   done
 
   _gstack_register_emit_watch_entry "$opencode_root"

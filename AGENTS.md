@@ -3,7 +3,7 @@
 ## About
 
 `gstack-register` exposes an existing gstack checkout to Claude,
-Codex, Grok, Muse, and OpenCode without running gstack setup or Bun.
+Codex, Grok, Muse, OpenCode, and Pi without running gstack setup or Bun.
 It generates agent-specific skill shapes, repairs managed links,
 preserves unmanaged collisions, and caches a proven steady state.
 Ownership and XDG rules are in [docs/design.md](docs/design.md).
