@@ -120,10 +120,6 @@ cat >"$_gstack_agent_bin/codex" <<'SH'
 #!/usr/bin/env bash
 exit 0
 SH
-cat >"$_gstack_agent_bin/gemini" <<'SH'
-#!/usr/bin/env bash
-exit 0
-SH
 cat >"$_gstack_agent_bin/grok" <<'SH'
 #!/usr/bin/env bash
 exit 0
@@ -163,8 +159,8 @@ case "${2:-}" in
     ;;
 esac
 SH
-chmod +x "$_gstack_agent_bin/codex" "$_gstack_agent_bin/gemini" \
-  "$_gstack_agent_bin/grok" "$_gstack_agent_bin/muse"
+chmod +x "$_gstack_agent_bin/codex" "$_gstack_agent_bin/grok" \
+  "$_gstack_agent_bin/muse"
 _saved_home=$HOME
 _saved_path=$PATH
 HOME=$_gstack_home
@@ -285,10 +281,6 @@ _assert_contains "gstack: sync rewrites the shared skill name" \
 _assert_contains "gstack: sync quotes invalid YAML descriptions" \
   'description: "QA workflow: catches visual regressions. (gstack)"' \
   "$(cat "$_gstack_home/.local/share/gstack-register/skills/gstack-qa/SKILL.md")"
-# The fixture has a `gemini` command: the retired target must not come back.
-_assert_path_missing "gstack: sync registers nothing for Gemini" "$_gstack_home/.gemini"
-_assert_path_missing "gstack: sync writes no Gemini context" \
-  "$_gstack_home/.local/share/gstack-register/skills/GEMINI.md"
 _assert_contains "gstack: sync leaves upstream source skill unchanged" \
   "description: QA workflow: catches visual regressions. (gstack)" \
   "$(cat "$_gstack_repo/qa/SKILL.md")"
@@ -834,7 +826,7 @@ unset -f gstack_register_source_dir gstack_register_migration_stamp \
   _gstack_register_upstream_state_dir _gstack_register_generated_skills_dir \
   _gstack_register_state_entry_is_known \
   _gstack_register_migrate_state_dir \
-  _gstack_register_codex_root_is_managed _gstack_register_gemini_extension_is_managed \
+  _gstack_register_codex_root_is_managed \
   _gstack_register_legacy_codex_fixed_copy_is_gstack \
   _gstack_register_prune_stale_claude _gstack_register_prune_stale_codex \
   _gstack_register_prune_stale_muse \
@@ -849,7 +841,7 @@ unset -f gstack_register_source_dir gstack_register_migration_stamp \
   _gstack_register_muse_installed_skills _gstack_register_muse_skill_current \
   _gstack_register_muse_uninstall_skill \
   _gstack_register_unregister_generated_skills _gstack_register_unregister_codex \
-  _gstack_register_remove_gemini _gstack_register_remove_gemini_context _gstack_register_unregister_muse \
+  _gstack_register_unregister_muse \
   _gstack_register_unregister_grok \
   _orig_gstack_register_each_source_skill _orig_gstack_register_claude \
   _orig_gstack_register_codex \
@@ -964,40 +956,16 @@ _assert_eq "gstack: stamped migration still skips upstream setup" "" "$(cat "$_g
 _assert_file_exists "gstack: stamped migration restores missing Codex skill" \
   "$_gstack_merge_home/.codex/skills/gstack-qa/SKILL.md"
 
-# Gemini was a target until it was retired. What an earlier version registered
-# must go even when the command is still there; the user's own extensions stay.
-# That version's cache is complete and current except for its version, which is
-# part of its fingerprints too, so let the library write it under the old one.
-_gstack_gemini_ext="$_gstack_merge_home/.gemini/extensions"
-_gstack_gemini_context="$_gstack_merge_home/.local/share/gstack-register/skills/GEMINI.md"
-printf '#!/usr/bin/env bash\nexit 0\n' >"$_gstack_merge_agent_bin/gemini"
-chmod +x "$_gstack_merge_agent_bin/gemini"
+# A cache of an older version can be complete and current but for its version,
+# which is part of its fingerprints too, so let the library write it.
 _gstack_cache_version=$_GSTACK_REGISTER_REGISTRATION_CACHE_VERSION
 _GSTACK_REGISTER_REGISTRATION_CACHE_VERSION='gstack-register-registration-v3'
 gstack_register_sync >/dev/null
-mkdir -p "$_gstack_gemini_ext/gstack/skills" "$_gstack_gemini_ext/mine"
-touch "$_gstack_gemini_ext/gstack/.gstack-register-managed"
-# The exact text that every version wrote.
-_gstack_gemini_manifest=$'{\n  "name": "gstack",\n  "version": "1.0.0"\n}'
-printf '%s\n' "$_gstack_gemini_manifest" >"$_gstack_gemini_ext/gstack/gemini-extension.json"
-printf '{"name":"mine"}\n' >"$_gstack_gemini_ext/mine/gemini-extension.json"
-printf '%s\n' '<!-- gstack-register-generator: gstack-register-gemini-context-v1 -->' \
-  >"$_gstack_gemini_context"
-ln -s "$_gstack_gemini_context" "$_gstack_gemini_ext/gstack/GEMINI.md"
-_assert_contains "gstack: the retirement case starts from a current older cache" \
+_assert_contains "gstack: the older-cache case starts from a current cache" \
   "registration current" "$(gstack_register_sync)"
 _GSTACK_REGISTER_REGISTRATION_CACHE_VERSION=$_gstack_cache_version
-if gstack_register_sync >/dev/null; then
-  _pass "gstack: sync after the Gemini retirement succeeds"
-else
-  _fail "gstack: sync after the Gemini retirement succeeds"
-fi
-_assert_path_missing "gstack: sync removes the retired Gemini extension" \
-  "$_gstack_gemini_ext/gstack"
-_assert_path_missing "gstack: sync removes the generated Gemini context" \
-  "$_gstack_gemini_context"
-_assert_file_exists "gstack: sync keeps another Gemini extension" \
-  "$_gstack_gemini_ext/mine/gemini-extension.json"
+_assert_not_contains "gstack: a cache of an older version is not current" \
+  "registration current" "$(gstack_register_sync)"
 
 _gstack_resync() {
   rm -f "$_gstack_merge_home/.cache/gstack-register/registration-v1"
@@ -1067,94 +1035,7 @@ for _gstack_pi_claude in yes keep; do
     "$_gstack_merge_home/.claude/skills/gstack-qa/SKILL.md"
 done
 rm -rf "$_gstack_merge_home/.pi"
-_gstack_gemini_dir="$_gstack_gemini_ext/gstack"
-mkdir -p "$_gstack_gemini_dir"
-printf '{"name":"gstack"}\n' >"$_gstack_gemini_dir/gemini-extension.json"
-_gstack_resync >/dev/null
-_assert_file_exists "gstack: sync keeps an unmanaged extension of the same name" \
-  "$_gstack_gemini_dir/gemini-extension.json"
-
-# The oldest versions left no marker: their context link proves ownership. What
-# the user added to the extension is not ours to delete.
-mkdir -p "$_gstack_gemini_dir/commands" "$_gstack_gemini_dir/skills/gstack-mine" \
-  "$_gstack_gemini_dir/skills/gstack-old"
-ln -s "$_gstack_merge_repo/SKILL.md" "$_gstack_gemini_dir/GEMINI.md"
-printf '%s\n' "$_gstack_gemini_manifest" >"$_gstack_gemini_dir/gemini-extension.json"
-touch "$_gstack_gemini_dir/skills/gstack-old/.gstack-register-managed"
-printf 'mine\n' >"$_gstack_gemini_dir/commands/my.toml"
-printf 'mine\n' >"$_gstack_gemini_dir/skills/gstack-mine/SKILL.md"
-_gstack_resync >/dev/null
-_assert_eq "gstack: sync removes only its own files from the extension" \
-  "commands skills commands/my.toml skills/gstack-mine skills/gstack-mine/SKILL.md" \
-  "$(
-    cd "$_gstack_gemini_dir" || exit
-    shopt -s dotglob nullglob
-    entries=(* */* */*/*)
-    printf '%s' "${entries[*]}"
-  )"
-
-# One of our skills inside the user's own extension must not cost them their
-# manifest or their context link.
-rm -rf "$_gstack_gemini_dir"
-mkdir -p "$_gstack_gemini_dir/skills"
-ln -s "$_gstack_merge_home/.local/share/gstack-register/skills/gstack-qa" \
-  "$_gstack_gemini_dir/skills/gstack-old"
-printf '{"name":"gstack","version":"2.0.0"}\n' >"$_gstack_gemini_dir/gemini-extension.json"
-printf 'mine\n' >"$_gstack_gemini_ext/mine/context.md"
-ln -s "$_gstack_gemini_ext/mine/context.md" "$_gstack_gemini_dir/GEMINI.md"
-_gstack_resync >/dev/null
-_assert_path_missing "gstack: sync removes its skill from the user's extension" \
-  "$_gstack_gemini_dir/skills"
-_assert_eq "gstack: sync keeps a manifest it did not write" \
-  '{"name":"gstack","version":"2.0.0"}' "$(cat "$_gstack_gemini_dir/gemini-extension.json")"
-_assert_eq "gstack: sync keeps a context link it did not write" \
-  "mine" "$(cat "$_gstack_gemini_dir/GEMINI.md")"
-
-# A skills directory linked to another agent's skills would lose them.
-rm -rf "$_gstack_gemini_dir"
-mkdir -p "$_gstack_gemini_dir"
-touch "$_gstack_gemini_dir/.gstack-register-managed"
-ln -s "$_gstack_merge_home/.codex/skills" "$_gstack_gemini_dir/skills"
-_gstack_resync >/dev/null
-_assert_file_exists "gstack: sync does not follow a linked skills directory" \
-  "$_gstack_merge_home/.codex/skills/gstack-qa/SKILL.md"
-_assert_eq "gstack: sync keeps a linked skills directory" \
-  "$_gstack_merge_home/.codex/skills" "$(readlink "$_gstack_gemini_dir/skills")"
-
-rm -rf "$_gstack_gemini_dir"
-mkdir -p "$_gstack_gemini_ext/target"
-touch "$_gstack_gemini_ext/target/.gstack-register-managed" \
-  "$_gstack_gemini_ext/target/gemini-extension.json"
-ln -s "$_gstack_gemini_ext/target" "$_gstack_gemini_dir"
-_gstack_resync >/dev/null
-_assert_file_exists "gstack: sync leaves a linked extension alone" \
-  "$_gstack_gemini_dir/gemini-extension.json"
-rm -f "$_gstack_gemini_dir"
-
-_gstack_old_extension() {
-  mkdir -p "$_gstack_gemini_dir"
-  touch "$_gstack_gemini_dir/.gstack-register-managed"
-  printf '%s\n' "$_gstack_gemini_manifest" >"$_gstack_gemini_dir/gemini-extension.json"
-}
-_gstack_old_extension
-# EUID, because this PATH has no `id`. Root ignores the permission.
-if ((EUID != 0)); then
-  chmod 500 "$_gstack_gemini_dir"
-  _gstack_gemini_output=$(_gstack_resync)
-  _assert_exit "gstack: a failed Gemini removal does not fail the sync" 0 "$?"
-  _assert_contains "gstack: a failed Gemini removal is reported" \
-    "could not remove the retired Gemini extension" "$_gstack_gemini_output"
-  chmod 700 "$_gstack_gemini_dir"
-  # Not through _gstack_resync: it would hide a cache that a failure left.
-  gstack_register_sync >/dev/null 2>&1
-  _assert_path_missing "gstack: the next sync retries a failed Gemini removal" \
-    "$_gstack_gemini_dir"
-  _gstack_old_extension
-fi
-gstack_register_uninstall >/dev/null 2>&1
-_assert_path_missing "gstack: uninstall removes the retired Gemini extension" \
-  "$_gstack_gemini_dir"
-unset -f _gstack_resync _gstack_old_extension
+unset -f _gstack_resync
 
 HOME=$_saved_home
 PATH=$_saved_path
@@ -1173,7 +1054,7 @@ unset -f gstack_register_source_dir gstack_register_migration_stamp \
   _gstack_register_upstream_state_dir _gstack_register_generated_skills_dir \
   _gstack_register_state_entry_is_known \
   _gstack_register_migrate_state_dir \
-  _gstack_register_codex_root_is_managed _gstack_register_gemini_extension_is_managed \
+  _gstack_register_codex_root_is_managed \
   _gstack_register_legacy_codex_fixed_copy_is_gstack \
   _gstack_register_prune_stale_claude _gstack_register_prune_stale_codex \
   _gstack_register_prune_stale_muse \
@@ -1188,7 +1069,7 @@ unset -f gstack_register_source_dir gstack_register_migration_stamp \
   _gstack_register_muse_installed_skills _gstack_register_muse_skill_current \
   _gstack_register_muse_uninstall_skill \
   _gstack_register_unregister_generated_skills _gstack_register_unregister_codex \
-  _gstack_register_remove_gemini _gstack_register_remove_gemini_context _gstack_register_unregister_muse \
+  _gstack_register_unregister_muse \
   _gstack_register_unregister_grok
 unset -f _gstack_register_agent_state _gstack_register_registration_cache_file \
   _gstack_register_source_fingerprint _gstack_register_emit_target_entry \
@@ -1286,7 +1167,7 @@ unset -f gstack_register_source_dir gstack_register_migration_stamp \
   _gstack_register_grok_skills_dir \
   _gstack_register_state_entry_is_known \
   _gstack_register_migrate_state_dir \
-  _gstack_register_codex_root_is_managed _gstack_register_gemini_extension_is_managed \
+  _gstack_register_codex_root_is_managed \
   _gstack_register_legacy_codex_fixed_copy_is_gstack \
   _gstack_register_prune_stale_claude _gstack_register_prune_stale_codex \
   _gstack_register_prune_stale_muse \
@@ -1301,7 +1182,7 @@ unset -f gstack_register_source_dir gstack_register_migration_stamp \
   _gstack_register_muse_installed_skills _gstack_register_muse_skill_current \
   _gstack_register_muse_uninstall_skill \
   _gstack_register_unregister_generated_skills _gstack_register_unregister_codex \
-  _gstack_register_remove_gemini _gstack_register_remove_gemini_context _gstack_register_unregister_muse \
+  _gstack_register_unregister_muse \
   _gstack_register_unregister_grok
 unset -f _gstack_register_agent_state _gstack_register_registration_cache_file \
   _gstack_register_source_fingerprint _gstack_register_emit_target_entry \
@@ -1757,7 +1638,7 @@ unset -f gstack_register_source_dir gstack_register_migration_stamp \
   _gstack_register_upstream_state_dir _gstack_register_generated_skills_dir \
   _gstack_register_state_entry_is_known \
   _gstack_register_migrate_state_dir \
-  _gstack_register_codex_root_is_managed _gstack_register_gemini_extension_is_managed \
+  _gstack_register_codex_root_is_managed \
   _gstack_register_legacy_codex_fixed_copy_is_gstack \
   _gstack_register_prune_stale_claude _gstack_register_prune_stale_codex \
   _gstack_register_prune_stale_muse \
@@ -1773,7 +1654,7 @@ unset -f gstack_register_source_dir gstack_register_migration_stamp \
   _gstack_register_muse_installed_skills _gstack_register_muse_skill_current \
   _gstack_register_muse_uninstall_skill \
   _gstack_register_unregister_generated_skills _gstack_register_unregister_codex \
-  _gstack_register_remove_gemini _gstack_register_remove_gemini_context _gstack_register_unregister_muse \
+  _gstack_register_unregister_muse \
   _gstack_register_unregister_grok
 unset _GSTACK_REGISTER_SOURCE_CACHE_DIR _GSTACK_REGISTER_SOURCE_SKILL_DIRS \
   _GSTACK_REGISTER_SOURCE_SKILL_NAMES _GSTACK_REGISTER_SOURCE_NAME_EXISTS \

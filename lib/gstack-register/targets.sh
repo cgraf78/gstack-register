@@ -253,7 +253,6 @@ _gstack_register_unregister_generated_tree() {
   # gstack-* child namespace. Remove it only with normal ownership proof.
   _gstack_register_remove_skill_link "$generated_dir/gstack" || rc=1
 
-  _gstack_register_remove_gemini_context "$generated_dir" || rc=1
   if [[ -f "$generated_dir/SKILLS.md" ]] &&
     grep -Eq '^<!-- gstack-register-generator: gstack-register-skills-index-' \
       "$generated_dir/SKILLS.md" 2>/dev/null; then
@@ -322,49 +321,6 @@ _gstack_register_unregister_muse() {
     fi
   fi
   _gstack_register_unregister_skills_root "$muse_dir" || rc=1
-  return "$rc"
-}
-
-_gstack_register_remove_gemini_context() {
-  local context="$1/GEMINI.md"
-  if [[ -f "$context" ]] &&
-    grep -Eq '^<!-- (gstack-register-generator: gstack-register-gemini-context-|dotfiles-managed-generator: dotfiles-gstack-gemini-context-)' \
-      "$context" 2>/dev/null; then
-    rm -f "$context"
-  fi
-}
-
-# Gemini CLI was a target until its retirement. Every full sync removes what an
-# earlier version registered for it, whether or not the command is still there.
-# Only the files that version wrote go: the user may have added commands or
-# skills of their own to the extension. A linked extension or skills directory
-# is the user's too, because registration always made real directories, and the
-# link may lead to skills that another agent still uses.
-_gstack_register_remove_gemini() {
-  local ext_dir generated_dir link_dest rc=0
-  local manifest=$'{\n  "name": "gstack",\n  "version": "1.0.0"\n}'
-  ext_dir=$(_gstack_register_gemini_extension_dir) || return 1
-  generated_dir=$(_gstack_register_generated_skills_dir) || return 1
-  if [[ ! -L "$ext_dir" ]] &&
-    _gstack_register_gemini_extension_is_managed "$ext_dir"; then
-    if [[ ! -L "$ext_dir/skills" ]]; then
-      _gstack_register_unregister_skills_root "$ext_dir/skills" || rc=1
-      rmdir "$ext_dir/skills" 2>/dev/null || true
-    fi
-    if [[ "$(cat "$ext_dir/gemini-extension.json" 2>/dev/null)" == "$manifest" ]]; then
-      rm -f "$ext_dir/gemini-extension.json" || rc=1
-    fi
-    link_dest=$(readlink "$ext_dir/GEMINI.md" 2>/dev/null || true)
-    if _gstack_register_points_to_managed_gstack "$link_dest"; then
-      rm -f "$ext_dir/GEMINI.md" || rc=1
-    fi
-    # The markers go last: they are what lets an interrupted removal resume.
-    ((rc)) || rm -f \
-      "$(_gstack_register_managed_marker "$ext_dir")" \
-      "$(_gstack_register_legacy_managed_marker "$ext_dir")" || rc=1
-    rmdir "$ext_dir" 2>/dev/null || true
-  fi
-  _gstack_register_remove_gemini_context "$generated_dir" || rc=1
   return "$rc"
 }
 
