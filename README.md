@@ -106,12 +106,16 @@ warn and do not fail-open to the full set. Global exclusions still apply first.
 See [`examples/skills-grok-allow`](examples/skills-grok-allow) for a copyable
 template.
 
-Four integration overrides are supported:
+Five integration overrides are supported:
 
 - `GSTACK_REGISTER_SOURCE_DIR` selects an existing gstack checkout;
 - `GSTACK_REGISTER_SKILL_EXCLUDE_FILE` selects a policy file;
-- `GSTACK_REGISTER_SKILL_GROK_ALLOW_FILE` selects the Grok allowlist; and
-- `GSTACK_REGISTER_OPENCODE_COMMAND` selects an OpenCode-compatible executable.
+- `GSTACK_REGISTER_SKILL_GROK_ALLOW_FILE` selects the Grok allowlist;
+- `GSTACK_REGISTER_OPENCODE_COMMAND` selects an OpenCode-compatible executable;
+  and
+- `GSTACK_REGISTER_CLAUDE` says whether to maintain the Claude-compatible
+  target: `yes` (the default), `no` to remove it, or `keep` to maintain it only
+  where it exists already.
 
 Path overrides must be absolute. Relative XDG roots fall back to their standard
 HOME locations rather than making generated state depend on the current
@@ -151,7 +155,9 @@ removes stale ones with `muse skills uninstall`, then prunes any leftover
 managed directories. A copy is reinstalled only when the CLI no longer lists
 it or its `SKILL.md` differs from the generated tree.
 
-The Claude-compatible target is maintained on every sync. Codex, Gemini, Grok,
+The Claude-compatible target is maintained on every sync unless
+`GSTACK_REGISTER_CLAUDE` says otherwise: Claude Code can run without a `claude`
+command, and other programs can read that directory. Codex, Gemini, Grok,
 Muse, and OpenCode targets are maintained only while their corresponding
 command is available; managed targets are removed when an agent disappears.
 Unmanaged paths with the same names are warned about and preserved.

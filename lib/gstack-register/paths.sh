@@ -173,7 +173,10 @@ _GSTACK_REGISTER_GEMINI_CONTEXT_VERSION='gstack-register-gemini-context-v1'
 _GSTACK_REGISTER_SKILLS_INDEX_VERSION='gstack-register-skills-index-v1'
 # v2: Grok allowlist is a source input and Grok dests are rewritten copies.
 # A v1 watch inventory can still look current after that contract change.
-_GSTACK_REGISTER_REGISTRATION_CACHE_VERSION='gstack-register-registration-v2'
+# v3: the caller chooses the Claude target. A v2 cache recorded Claude as absent
+# without a `claude` command although its skills were registered, so it would
+# look current to a caller that wants them removed.
+_GSTACK_REGISTER_REGISTRATION_CACHE_VERSION='gstack-register-registration-v3'
 # Every agent the provider can register. The watch fast path requires each of
 # these to be inventoried in the cache, so a cache written before an agent
 # gained support can never read as current once that agent appears.
@@ -211,9 +214,40 @@ _gstack_register_legacy_migration_stamp() {
   printf '%s/.dot-agent-agnostic-install-v1\n' "$state_dir"
 }
 
+# Whether to maintain the Claude-compatible target. Other programs can read
+# that directory, and Claude Code can run without a `claude` command, so only
+# the caller can say that nobody needs it; without a choice it is maintained.
+# `keep` is for a caller that cannot tell: maintain what is there, add nothing.
+_gstack_register_wants_claude() {
+  local skills_dir dst
+  case "${GSTACK_REGISTER_CLAUDE:-yes}" in
+    yes) return 0 ;;
+    keep) ;;
+    *) return 1 ;;
+  esac
+  skills_dir=$(_gstack_register_claude_skills_dir) || return 1
+  # Every managed entry counts, not only current names: a retired one is
+  # replaced only while the target is maintained.
+  for dst in "$skills_dir"/*; do
+    [[ -e "$dst" || -L "$dst" ]] || continue
+    _gstack_register_skill_dir_is_managed "$dst" && return 0
+  done
+  return 1
+}
+
+# Refuse a value that would otherwise read as "no" and remove registrations.
+_gstack_register_validate_claude_choice() {
+  case "${GSTACK_REGISTER_CLAUDE:-yes}" in
+    yes | no | keep) return 0 ;;
+  esac
+  _gstack_register_warn \
+    "gstack-register: GSTACK_REGISTER_CLAUDE must be yes, no, or keep"
+  return 1
+}
+
 _gstack_register_has_agent() {
   case "$1" in
-    claude) command -v claude >/dev/null 2>&1 ;;
+    claude) _gstack_register_wants_claude ;;
     codex) command -v codex >/dev/null 2>&1 ;;
     muse) command -v muse >/dev/null 2>&1 ;;
     gemini) command -v gemini >/dev/null 2>&1 ;;

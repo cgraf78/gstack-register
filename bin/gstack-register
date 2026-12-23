@@ -67,7 +67,8 @@ Configuration:
 The config root falls back to $HOME/.config when XDG_CONFIG_HOME is unset or
 relative. GSTACK_REGISTER_SOURCE_DIR, GSTACK_REGISTER_SKILL_EXCLUDE_FILE,
 GSTACK_REGISTER_SKILL_GROK_ALLOW_FILE, and GSTACK_REGISTER_OPENCODE_COMMAND
-provide explicit integration overrides.
+provide explicit integration overrides. GSTACK_REGISTER_CLAUDE=yes|no|keep says
+whether to maintain the Claude-compatible target; the default is yes.
 EOF
 }
 
