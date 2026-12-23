@@ -96,22 +96,6 @@ _gstack_register_codex_root_is_managed() {
   return 1
 }
 
-_gstack_register_gemini_extension_is_managed() {
-  local ext_dir="$1" skill_link skill_md
-  [[ -d "$ext_dir" ]] || return 1
-  _gstack_register_dir_has_managed_marker "$ext_dir" && return 0
-
-  skill_link=$(readlink "$ext_dir/GEMINI.md" 2>/dev/null || true)
-  _gstack_register_points_to_managed_gstack "$skill_link" && return 0
-
-  if [[ -d "$ext_dir/skills" ]]; then
-    for skill_md in "$ext_dir"/skills/*/SKILL.md; do
-      _gstack_register_skill_md_is_managed "$skill_md" && return 0
-    done
-  fi
-  return 1
-}
-
 _gstack_register_opencode_root_is_managed() {
   local root="$1" skill_link
   [[ -d "$root" ]] || return 1

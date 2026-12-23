@@ -163,9 +163,9 @@ OpenCode, and Pi targets are maintained only while their corresponding command i
 available; managed targets are removed when an agent disappears. Unmanaged paths
 with the same names are warned about and preserved.
 
-The Gemini CLI is no longer a target. A sync removes the extension that an
-earlier version registered in `$HOME/.gemini/extensions/gstack`, and leaves
-everything else in `$HOME/.gemini` alone, including files you added there.
+The Gemini CLI is no longer a target. If an earlier version registered an
+extension for it, remove `$HOME/.gemini/extensions/gstack` and `GEMINI.md` in
+the generated skills directory yourself.
 
 The registration cache lives at
 `$XDG_CACHE_HOME/gstack-register/registration-v1`, falling back to
