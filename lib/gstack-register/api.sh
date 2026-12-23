@@ -37,6 +37,7 @@ gstack_register_sync() {
   # this, sync reads the override as "opencode absent" and uninstalls.
   # Uninstall is intentionally unchecked — it never consults the override.
   _gstack_register_check_opencode_override || return 1
+  _gstack_register_validate_claude_choice || return 1
   stamp=$(gstack_register_migration_stamp) || return 1
   [[ -f "$gstack_dir/SKILL.md" ]] || {
     _gstack_register_warn \
@@ -57,7 +58,14 @@ gstack_register_sync() {
 
   # Generated skills rewrite legacy Claude runtime paths to the checkout, so no
   # agent needs a global ~/.claude/skills/gstack compatibility root.
-  _gstack_register_claude "$gstack_dir" || return 1
+  if _gstack_register_has_agent claude; then
+    _gstack_register_claude "$gstack_dir" || return 1
+  else
+    _gstack_register_unregister_claude "$gstack_dir" || return 1
+    # An empty directory would still look like an installed Claude.
+    [[ "${GSTACK_REGISTER_CLAUDE:-yes}" != no ]] ||
+      rmdir "$(_gstack_register_claude_skills_dir)" 2>/dev/null || true
+  fi
   if _gstack_register_has_agent codex; then
     _gstack_register_codex "$gstack_dir" || return 1
   else

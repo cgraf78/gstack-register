@@ -1717,4 +1717,53 @@ else
   unset GSTACK_MUSE_LOG
 fi
 
+# --- the caller chooses the Claude target ----------------------------------------
+_choice_h=$(_tmpdir)
+_choice_saved_home=$HOME
+_choice_saved_path=$PATH
+mkdir -p "$_choice_h/.local/share/garrytan"
+cp -R "$_agree_h/.local/share/garrytan/gstack" "$_choice_h/.local/share/garrytan/gstack"
+HOME=$_choice_h
+PATH=$fixture_tools
+export HOME PATH
+_choice_dir=$_choice_h/.claude/skills
+# Args: $1 = choice, $2 = expected status, $3 = gstack-qa registered afterwards
+_choose() {
+  local status=0 registered=no
+  GSTACK_REGISTER_CLAUDE=$1 gstack_register_sync >/dev/null 2>&1 || status=$?
+  [ ! -L "$_choice_dir/gstack-qa" ] || registered=yes
+  _assert_eq "claude choice: $4" "$2 $3" "$status $registered"
+}
+_choose keep 0 no "keep adds nothing"
+_assert_file_missing "claude choice: keep creates no directory" "$_choice_h/.claude"
+_choose no 0 no "no adds nothing"
+_choose '' 0 yes "the default registers"
+_choose keep 0 yes "keep leaves the registration"
+_choose maybe 1 yes "an unknown value changes nothing"
+mkdir -p "$_choice_dir/mine"
+_choose no 0 no "no removes the registration at once"
+_assert_eq "claude choice: no leaves other skills" "mine" "$(ls -A "$_choice_dir")"
+_choose keep 0 no "keep does not bring it back"
+_choose yes 0 yes "yes brings it back"
+# The previous version recorded Claude as absent here, although it registered
+# the skills, so its cache must not make "no" look done.
+_choice_cache=$(_gstack_register_registration_cache_file)
+awk -F '\t' -v OFS='\t' '
+  $1 == "version" { $2 = "gstack-register-registration-v2" }
+  $1 == "agent" && $2 == "claude" { $3 = 1 }
+  { print }
+' "$_choice_cache" >"$_choice_cache.old" && mv "$_choice_cache.old" "$_choice_cache"
+_assert_contains "claude choice: the fixture cache is an old one" \
+  $'agent\tclaude\t1' "$(cat "$_choice_cache")"
+_choose no 0 no "no removes what the previous version registered"
+ln -s "$_choice_h/.local/share/garrytan/gstack" "$_choice_dir/gstack"
+_choose keep 0 yes "keep replaces a retired registration"
+_assert_file_missing "claude choice: keep drops the retired link" "$_choice_dir/gstack"
+rmdir "$_choice_dir/mine"
+_choose no 0 no "no removes it again"
+_assert_file_missing "claude choice: no removes an empty skills directory" "$_choice_dir"
+HOME=$_choice_saved_home
+PATH=$_choice_saved_path
+export HOME PATH
+
 _test_summary
