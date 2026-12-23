@@ -17,11 +17,11 @@ command rather than source `api.sh`.
   single conservative gate before removal.
 - `migration.sh` repairs the old `$HOME/.gstack` checkout symlink by moving only
   allowlisted upstream runtime entries.
-- `generated.sh` writes the shared Claude/Codex/Muse skill tree,
+- `generated.sh` writes the shared Claude/Codex/Muse/Pi skill tree,
   and Grok-rewritten dest copies with same-directory temporary files.
 - `opencode.sh` writes OpenCode frontmatter and runtime assets without Bun,
   preserves user-owned roots and skills, and omits the recursive Codex wrapper.
-- `targets.sh` reconciles Claude, Codex, Grok, and Muse registrations,
+- `targets.sh` reconciles Claude, Codex, Grok, Muse, and Pi registrations,
   stale targets, uninstall, and retired generated trees.
 - `cache.sh` fingerprints inputs and outputs, maintains the mtime watch set,
   and re-arms a validated warm cache without hiding concurrent changes.

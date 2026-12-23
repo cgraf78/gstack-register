@@ -303,7 +303,7 @@ _gstack_register_prune_stale_generated_skills() {
 
 _gstack_register_write_skills_index() {
   local gstack_dir="$1" generated_dir opencode_generated_dir
-  local claude_dir codex_dir grok_dir muse_dir opencode_dir
+  local claude_dir codex_dir grok_dir muse_dir opencode_dir pi_dir
   local dst tmp i skill_dir name link_name
   declare -A index_sources=()
   generated_dir=$(_gstack_register_generated_skills_dir) || return 1
@@ -313,6 +313,7 @@ _gstack_register_write_skills_index() {
   grok_dir=$(_gstack_register_grok_skills_dir) || return 1
   muse_dir=$(_gstack_register_muse_skills_dir) || return 1
   opencode_dir=$(_gstack_register_opencode_skills_dir) || return 1
+  pi_dir=$(_gstack_register_pi_skills_dir) || return 1
   dst="$generated_dir/SKILLS.md"
   mkdir -p "$generated_dir" || return 1
   _gstack_register_load_source_skills "$gstack_dir" || return 1
@@ -364,6 +365,8 @@ _gstack_register_write_skills_index() {
         "$muse_dir" "$link_name" "$generated_dir" "$link_name"
       printf -- '- opencode: %s/%s -> %s/%s\n' \
         "$opencode_dir" "$link_name" "$opencode_generated_dir" "$link_name"
+      printf -- '- pi: %s/%s -> %s/%s\n' \
+        "$pi_dir" "$link_name" "$generated_dir" "$link_name"
       printf -- '- generated: %s/%s/SKILL.md (%s)\n' \
         "$generated_dir" "$link_name" "$_GSTACK_REGISTER_GENERATED_SKILL_VERSION"
       printf -- '- upstream: %s/SKILL.md\n' "$skill_dir"

@@ -65,7 +65,7 @@ MD
 _prov_muse_log=$(_tmpdir)/muse.log
 : >"$_prov_muse_log"
 _prov_agent_bin=$(_mock_bin)
-for _prov_stub in codex grok opencode; do
+for _prov_stub in codex grok opencode pi; do
   printf '#!/usr/bin/env bash\nexit 0\n' >"$_prov_agent_bin/$_prov_stub"
 done
 cat >"$_prov_agent_bin/muse" <<'SH'
@@ -103,7 +103,7 @@ case "${2:-}" in
     ;;
 esac
 SH
-chmod +x "$_prov_agent_bin/codex" "$_prov_agent_bin/grok" "$_prov_agent_bin/muse" "$_prov_agent_bin/opencode"
+chmod +x "$_prov_agent_bin/codex" "$_prov_agent_bin/grok" "$_prov_agent_bin/muse" "$_prov_agent_bin/opencode" "$_prov_agent_bin/pi"
 _saved_home=$HOME
 _saved_path=$PATH
 fixture_tools=$(_fixture_tools) || exit 1
@@ -151,6 +151,10 @@ _prov_assert_index_matches_scan() {
       "$gen/$link_name" "$(readlink "$home/.claude/skills/$link_name")"
     _assert_eq "provenance: Codex link matches $link_name index row" \
       "$gen/$link_name" "$(readlink "$home/.codex/skills/$link_name")"
+    _assert_eq "provenance: Pi link matches $link_name index row" \
+      "$gen/$link_name" "$(readlink "$home/.pi/agent/skills/$link_name")"
+    _assert_contains "provenance: index has a Pi row for $link_name" \
+      "- pi: $home/.pi/agent/skills/$link_name -> $gen/$link_name" "$(cat "$index")"
     _assert_eq "provenance: OpenCode link matches $link_name index row" \
       "$opencode_gen/$link_name" \
       "$(readlink "$home/.config/opencode/skills/$link_name")"
@@ -166,7 +170,7 @@ _prov_assert_index_matches_scan "$_prov_repo" "$_prov_home" "$_prov_gen" \
 
 _prov_index="$_prov_gen/SKILLS.md"
 _assert_contains "provenance: index carries its generator marker" \
-  "<!-- gstack-register-generator: gstack-register-skills-index-v1 -->" \
+  "<!-- gstack-register-generator: gstack-register-skills-index-v2 -->" \
   "$(cat "$_prov_index")"
 _assert_contains "provenance: index carries its source marker" \
   "<!-- gstack-register-source: $_prov_repo/SKILL.md -->" \
@@ -266,11 +270,15 @@ _assert_contains "provenance: regenerated index still sections skills" \
   "## gstack-qa" "$(cat "$_prov_gen/SKILLS.md")"
 
 # --- uninstall ------------------------------------------------------------
+_assert_file_exists "provenance: Pi has the skill before the uninstall" \
+  "$_prov_home/.pi/agent/skills/gstack-qa/SKILL.md"
 if gstack_register_uninstall; then
   _pass "provenance: uninstall succeeds"
 else
   _fail "provenance: uninstall succeeds"
 fi
+_assert_path_missing "provenance: uninstall removes Pi's link" \
+  "$_prov_home/.pi/agent/skills/gstack-qa"
 _assert_file_missing "provenance: uninstall removes the skills index" \
   "$_prov_gen/SKILLS.md"
 _assert_path_missing "provenance: uninstall removes the generated tree" \

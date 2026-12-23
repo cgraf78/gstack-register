@@ -93,6 +93,12 @@ gstack_register_sync() {
     _gstack_register_unregister_grok "$gstack_dir" || return 1
   fi
 
+  if _gstack_register_has_agent pi; then
+    _gstack_register_pi "$gstack_dir" || return 1
+  else
+    _gstack_register_unregister_pi || return 1
+  fi
+
   # The cache is an optimization. A failed cache write must not turn a correct
   # registration into a failed installation; the next sync simply recomputes.
   # A cache does not watch the retired extension, so leave none behind when its
@@ -121,6 +127,7 @@ gstack_register_uninstall() {
   _gstack_register_remove_gemini || rc=1
   _gstack_register_unregister_opencode || rc=1
   _gstack_register_unregister_grok "$gstack_dir" || rc=1
+  _gstack_register_unregister_pi || rc=1
   _gstack_register_unregister_generated_skills || rc=1
   _gstack_register_remove_legacy_artifacts || rc=1
   rm -f "$cache_file" "$stamp" || rc=1

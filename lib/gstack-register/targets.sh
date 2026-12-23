@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Claude, Codex, Grok, and Muse registration targets.
+# Claude, Codex, Grok, Muse, and Pi registration targets.
 
 _gstack_register_legacy_codex_fixed_copy_is_gstack() {
   local skill_md="$1"
@@ -115,6 +115,30 @@ _gstack_register_codex() {
   _gstack_register_remove_skill_link "$skills_dir/gstack" || return 1
   _gstack_register_prune_stale_codex "$gstack_dir" "$skills_dir" || return 1
   _gstack_register_link_all_generated_into "$skills_dir" "$gstack_dir"
+}
+
+_gstack_register_pi() {
+  local gstack_dir="$1" skills_dir dst name i rc=0
+  skills_dir=$(_gstack_register_pi_skills_dir) || return 1
+  mkdir -p "$skills_dir" || return 1
+  _gstack_register_load_source_skills "$gstack_dir" || return 1
+  for dst in "$skills_dir"/*; do
+    _gstack_register_pi_skill_is_managed "$dst" || continue
+    _gstack_register_codex_skill_name_exists "$gstack_dir" "${dst##*/}" && continue
+    rm -f "$dst" || rc=1
+  done
+  for i in "${!_GSTACK_REGISTER_SOURCE_SKILL_NAMES[@]}"; do
+    name=$(_gstack_register_codex_skill_name "${_GSTACK_REGISTER_SOURCE_SKILL_NAMES[$i]}")
+    _gstack_register_is_umbrella_link "$name" && continue
+    dst="$skills_dir/$name"
+    if { [[ -e "$dst" || -L "$dst" ]]; } && ! _gstack_register_pi_skill_is_managed "$dst"; then
+      _gstack_register_warn \
+        "gstack-register: warning: skipping unmanaged Pi skill at $dst"
+      continue
+    fi
+    _gstack_register_link_generated_skill "$name" "$dst" || rc=1
+  done
+  return "$rc"
 }
 
 _gstack_register_grok() {
@@ -266,6 +290,22 @@ _gstack_register_unregister_grok() {
   local _gstack_dir="$1" skills_dir
   skills_dir=$(_gstack_register_grok_skills_dir) || return 1
   _gstack_register_unregister_skills_root "$skills_dir"
+}
+
+_gstack_register_unregister_pi() {
+  local skills_dir agent other dst rc=0
+  skills_dir=$(_gstack_register_pi_skills_dir) || return 1
+  # Pi's folder can be a link to another agent's. The links are that agent's then,
+  # and its own step decides about them.
+  for agent in claude codex grok muse opencode; do
+    other=$("_gstack_register_${agent}_skills_dir") || return 1
+    [[ "$skills_dir" -ef "$other" ]] && return 0
+  done
+  for dst in "$skills_dir"/*; do
+    _gstack_register_pi_skill_is_managed "$dst" || continue
+    rm -f "$dst" || rc=1
+  done
+  return "$rc"
 }
 
 _gstack_register_unregister_muse() {
