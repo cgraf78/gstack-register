@@ -7,7 +7,7 @@ gstack-register owns behavior reusable across configuration managers:
 - source-skill discovery, name normalization, built-in non-skill exclusions,
   user exclusion parsing, and the optional Grok allowlist;
 - shared, Grok, and OpenCode-specific generated skill transforms;
-- Claude, Codex, Gemini, Grok, Muse, and OpenCode registration shapes;
+- Claude, Codex, Grok, Muse, and OpenCode registration shapes;
 - agent availability, managed ownership markers, collision policy, stale
   cleanup, and uninstall;
 - source and target fingerprints, warm-cache validation, and repair; and
@@ -20,8 +20,8 @@ must not learn that consumer's overlay, fleet, host, or policy-fragment model.
 
 ## Why generation is provider-owned
 
-The committed gstack checkout uses Claude-oriented skill content. Codex and
-Gemini need globally unique `gstack-*` names, while OpenCode requires a smaller
+The committed gstack checkout uses Claude-oriented skill content. Codex
+needs globally unique `gstack-*` names, while OpenCode requires a smaller
 frontmatter schema and a native runtime root. Grok has no upstream host, so the
 Claude-shaped bodies would tell it to call Claude tools, `--model "claude"`,
 `ExitPlanMode`, and `CLAUDE.md`. Linking the upstream files directly would
@@ -31,7 +31,7 @@ transforms.
 The shared generated tree rewrites only the runtime paths that historically
 referenced a global Claude gstack root. Project-relative `.claude/skills` paths
 remain project-relative. Grok dests are rewritten copies of that shared tree,
-not links into it, so Claude/Codex/Gemini never observe Grok tool names.
+not links into it, so Claude/Codex never observe Grok tool names.
 OpenCode generation recovers routing text for its description, allowlists
 frontmatter, rewrites global skill paths, and omits the Codex wrapper so
 OpenCode cannot recursively invoke another agent.

@@ -65,7 +65,7 @@ MD
 _prov_muse_log=$(_tmpdir)/muse.log
 : >"$_prov_muse_log"
 _prov_agent_bin=$(_mock_bin)
-for _prov_stub in codex gemini grok opencode; do
+for _prov_stub in codex grok opencode; do
   printf '#!/usr/bin/env bash\nexit 0\n' >"$_prov_agent_bin/$_prov_stub"
 done
 cat >"$_prov_agent_bin/muse" <<'SH'
@@ -103,8 +103,7 @@ case "${2:-}" in
     ;;
 esac
 SH
-chmod +x "$_prov_agent_bin/codex" "$_prov_agent_bin/gemini" \
-  "$_prov_agent_bin/grok" "$_prov_agent_bin/muse" "$_prov_agent_bin/opencode"
+chmod +x "$_prov_agent_bin/codex" "$_prov_agent_bin/grok" "$_prov_agent_bin/muse" "$_prov_agent_bin/opencode"
 _saved_home=$HOME
 _saved_path=$PATH
 fixture_tools=$(_fixture_tools) || exit 1
@@ -152,9 +151,6 @@ _prov_assert_index_matches_scan() {
       "$gen/$link_name" "$(readlink "$home/.claude/skills/$link_name")"
     _assert_eq "provenance: Codex link matches $link_name index row" \
       "$gen/$link_name" "$(readlink "$home/.codex/skills/$link_name")"
-    _assert_eq "provenance: Gemini link matches $link_name index row" \
-      "$gen/$link_name" \
-      "$(readlink "$home/.gemini/extensions/gstack/skills/$link_name")"
     _assert_eq "provenance: OpenCode link matches $link_name index row" \
       "$opencode_gen/$link_name" \
       "$(readlink "$home/.config/opencode/skills/$link_name")"

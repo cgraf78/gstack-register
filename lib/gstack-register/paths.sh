@@ -142,12 +142,6 @@ _gstack_register_gemini_extension_dir() {
   _gstack_register_home_path .gemini/extensions/gstack
 }
 
-_gstack_register_gemini_skills_dir() {
-  local extension_dir
-  extension_dir=$(_gstack_register_gemini_extension_dir) || return 1
-  printf '%s/skills\n' "$extension_dir"
-}
-
 _gstack_register_warn() {
   printf '%s\n' "$*" >&2
 }
@@ -169,18 +163,19 @@ _GSTACK_REGISTER_GROK_ALLOW_ACTIVE=''
 _GSTACK_REGISTER_GENERATED_SKILL_VERSION='gstack-register-skill-v1'
 _GSTACK_REGISTER_GROK_SKILL_VERSION='gstack-register-grok-skill-v2'
 _GSTACK_REGISTER_OPENCODE_SKILL_VERSION='gstack-register-opencode-skill-v1'
-_GSTACK_REGISTER_GEMINI_CONTEXT_VERSION='gstack-register-gemini-context-v1'
 _GSTACK_REGISTER_SKILLS_INDEX_VERSION='gstack-register-skills-index-v1'
 # v2: Grok allowlist is a source input and Grok dests are rewritten copies.
 # A v1 watch inventory can still look current after that contract change.
 # v3: the caller chooses the Claude target. A v2 cache recorded Claude as absent
 # without a `claude` command although its skills were registered, so it would
 # look current to a caller that wants them removed.
-_GSTACK_REGISTER_REGISTRATION_CACHE_VERSION='gstack-register-registration-v3'
+# v4: Gemini is no longer a target. An older cache would look current and keep
+# the sync from removing what was registered for it.
+_GSTACK_REGISTER_REGISTRATION_CACHE_VERSION='gstack-register-registration-v4'
 # Every agent the provider can register. The watch fast path requires each of
 # these to be inventoried in the cache, so a cache written before an agent
 # gained support can never read as current once that agent appears.
-_GSTACK_REGISTER_KNOWN_AGENTS=(claude codex muse gemini opencode grok)
+_GSTACK_REGISTER_KNOWN_AGENTS=(claude codex muse opencode grok)
 _GSTACK_REGISTER_TARGET_FRESHNESS_CACHE_FILE=''
 
 _gstack_register_cksum_file() {
@@ -250,7 +245,6 @@ _gstack_register_has_agent() {
     claude) _gstack_register_wants_claude ;;
     codex) command -v codex >/dev/null 2>&1 ;;
     muse) command -v muse >/dev/null 2>&1 ;;
-    gemini) command -v gemini >/dev/null 2>&1 ;;
     opencode)
       command -v "${GSTACK_REGISTER_OPENCODE_COMMAND:-opencode}" >/dev/null 2>&1
       ;;

@@ -28,7 +28,7 @@ _GSTACK_REGISTER_LIB_DIR="${_GSTACK_REGISTER_LIB_DIR:-$(_gstack_register_module_
 . "$_GSTACK_REGISTER_LIB_DIR/cache.sh"
 
 gstack_register_sync() {
-  local gstack_dir stamp
+  local gstack_dir stamp leftovers=no
   gstack_dir=$(gstack_register_source_dir) || return 1
 
   [[ -d "$gstack_dir" ]] || return 0
@@ -76,10 +76,11 @@ gstack_register_sync() {
   else
     _gstack_register_unregister_muse "$gstack_dir" || return 1
   fi
-  if _gstack_register_has_agent gemini; then
-    _gstack_register_gemini "$gstack_dir" || return 1
-  else
-    _gstack_register_unregister_gemini || return 1
+  # Leftovers of a retired target must not keep the other agents from syncing.
+  if ! _gstack_register_remove_gemini; then
+    leftovers=yes
+    _gstack_register_warn \
+      'gstack-register: warning: could not remove the retired Gemini extension'
   fi
   if _gstack_register_has_agent opencode; then
     _gstack_register_opencode "$gstack_dir" || return 1
@@ -94,7 +95,13 @@ gstack_register_sync() {
 
   # The cache is an optimization. A failed cache write must not turn a correct
   # registration into a failed installation; the next sync simply recomputes.
-  _gstack_register_write_registration_cache "$gstack_dir" || true
+  # A cache does not watch the retired extension, so leave none behind when its
+  # removal failed: that is what makes the next sync try again.
+  if [[ "$leftovers" == no ]]; then
+    _gstack_register_write_registration_cache "$gstack_dir" || true
+  else
+    rm -f "$(_gstack_register_registration_cache_file)" || true
+  fi
   _gstack_register_remove_legacy_artifacts || return 1
   mkdir -p "$(dirname "$stamp")" || return 1
   touch "$stamp" || return 1
@@ -111,7 +118,7 @@ gstack_register_uninstall() {
   _gstack_register_unregister_claude "$gstack_dir" || rc=1
   _gstack_register_unregister_codex "$gstack_dir" || rc=1
   _gstack_register_unregister_muse "$gstack_dir" || rc=1
-  _gstack_register_unregister_gemini || rc=1
+  _gstack_register_remove_gemini || rc=1
   _gstack_register_unregister_opencode || rc=1
   _gstack_register_unregister_grok "$gstack_dir" || rc=1
   _gstack_register_unregister_generated_skills || rc=1
