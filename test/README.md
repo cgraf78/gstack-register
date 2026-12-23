@@ -13,7 +13,7 @@
 - `gstack-opencode-test` covers dependency-free transforms, routing
   descriptions, runtime assets, collisions, partial failures, repair, and agent
   removal;
-- `gstack-agents-test` covers Claude, Codex, Gemini, Grok, Muse, generated
+- `gstack-agents-test` covers Claude, Codex, Grok, Muse, generated
   content, Grok allowlist and rewrite, cache fast paths and races, stale
   cleanup, uninstall, and historical state migration;
 - `gstack-provenance-test` covers the generated `SKILLS.md` provenance index

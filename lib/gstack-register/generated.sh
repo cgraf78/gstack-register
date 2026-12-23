@@ -2,7 +2,7 @@
 # Generated gstack skill materialization.
 #
 # The provider registers generated skills rather than linking upstream skills
-# directly because Codex/Gemini need gstack-prefixed names and all agents need
+# directly because Codex needs gstack-prefixed names and all agents need
 # legacy Claude runtime paths rewritten to the real checkout. Grok dests are
 # rewritten copies of that shared tree so Claude-shaped bodies never leak into
 # Grok, and Grok rewrites never leak back into Claude/Codex dests.
@@ -152,7 +152,7 @@ _gstack_register_grok_skill_current() {
 
 # Copy a shared generated skill into the Grok dest and mechanically rewrite
 # Claude-shaped tool names, model flags, and CLAUDE.md references. The shared
-# tree stays Claude-shaped so Claude/Codex/Gemini/Muse cannot pick up Grok
+# tree stays Claude-shaped so Claude/Codex/Muse cannot pick up Grok
 # bodies through the existing links.
 _gstack_register_write_grok_skill() {
   local name="$1" dst="$2" src tmp
@@ -301,38 +301,9 @@ _gstack_register_prune_stale_generated_skills() {
   done < <(_gstack_register_each_prefixed_skill_target "$generated_dir")
 }
 
-_gstack_register_write_gemini_context() {
-  local gstack_dir="$1" generated_dir dst tmp
-  generated_dir=$(_gstack_register_generated_skills_dir)
-  dst="$generated_dir/GEMINI.md"
-  mkdir -p "$generated_dir"
-  _gstack_register_sibling_tmp_for "$dst" || return 1
-  tmp="$REPLY"
-  cat >"$tmp" <<EOF
-# gstack
-
-gstack-register exposes gstack to Gemini through the generated \`gstack-*\` agent
-skills in this extension. Runtime assets live in:
-
-\`$gstack_dir\`
-
-<!-- gstack-register-source: $gstack_dir/SKILL.md -->
-<!-- gstack-register-generator: $_GSTACK_REGISTER_GEMINI_CONTEXT_VERSION -->
-EOF
-  if [ -f "$dst" ] && _gstack_register_files_equal "$tmp" "$dst"; then
-    _gstack_register_remove_temp "$tmp" || true
-  else
-    mv "$tmp" "$dst" || {
-      _gstack_register_remove_temp "$tmp" || true
-      return 1
-    }
-    _gstack_register_forget_temp "$tmp"
-  fi
-}
-
 _gstack_register_write_skills_index() {
   local gstack_dir="$1" generated_dir opencode_generated_dir
-  local claude_dir codex_dir grok_dir muse_dir gemini_skill_dir opencode_dir
+  local claude_dir codex_dir grok_dir muse_dir opencode_dir
   local dst tmp i skill_dir name link_name
   declare -A index_sources=()
   generated_dir=$(_gstack_register_generated_skills_dir) || return 1
@@ -341,7 +312,6 @@ _gstack_register_write_skills_index() {
   codex_dir=$(_gstack_register_codex_skills_dir) || return 1
   grok_dir=$(_gstack_register_grok_skills_dir) || return 1
   muse_dir=$(_gstack_register_muse_skills_dir) || return 1
-  gemini_skill_dir=$(_gstack_register_gemini_skills_dir) || return 1
   opencode_dir=$(_gstack_register_opencode_skills_dir) || return 1
   dst="$generated_dir/SKILLS.md"
   mkdir -p "$generated_dir" || return 1
@@ -388,8 +358,6 @@ _gstack_register_write_skills_index() {
         "$claude_dir" "$link_name" "$generated_dir" "$link_name"
       printf -- '- codex: %s/%s -> %s/%s\n' \
         "$codex_dir" "$link_name" "$generated_dir" "$link_name"
-      printf -- '- gemini: %s/%s -> %s/%s\n' \
-        "$gemini_skill_dir" "$link_name" "$generated_dir" "$link_name"
       printf -- '- grok: %s/%s (rewritten copy of %s/%s/SKILL.md)\n' \
         "$grok_dir" "$link_name" "$generated_dir" "$link_name"
       printf -- '- muse: %s/%s (installed copy of %s/%s)\n' \
@@ -420,7 +388,6 @@ _gstack_register_write_generated_skills() {
   generated_dir=$(_gstack_register_generated_skills_dir)
 
   _gstack_register_mark_managed_dir "$generated_dir" || return 1
-  _gstack_register_write_gemini_context "$gstack_dir" || return 1
   _gstack_register_prune_stale_generated_skills "$gstack_dir" || rc=1
   _gstack_register_load_source_skills "$gstack_dir" || return 1
   for i in "${!_GSTACK_REGISTER_SOURCE_SKILL_DIRS[@]}"; do

@@ -12,7 +12,7 @@ _gstack_register_source_fingerprint() {
   {
     # The source fingerprint captures every input that can change what the
     # registration step should produce. Agent availability is included because
-    # losing Codex/Gemini/Grok/Muse/OpenCode should remove registrations for that
+    # losing Codex/Grok/Muse/OpenCode should remove registrations for that
     # agent, while gaining one should create them on the next sync.
     printf 'version\t%s\n' "$_GSTACK_REGISTER_REGISTRATION_CACHE_VERSION"
     # Generated bodies bake the checkout's absolute path into rewritten runtime
@@ -110,8 +110,8 @@ _gstack_register_emit_target_entry() {
 }
 
 _gstack_register_emit_unexpected_managed_targets() {
-  local gstack_dir="$1" generated_dir="$2" claude_dir="$3" codex_dir="$4" gemini_skill_dir="$5"
-  local opencode_dir="$6" muse_dir="$7" grok_dir="$8"
+  local gstack_dir="$1" generated_dir="$2" claude_dir="$3" codex_dir="$4"
+  local opencode_dir="$5" muse_dir="$6" grok_dir="$7"
   local opencode_generated_dir dst base
   opencode_generated_dir=$(_gstack_register_opencode_generated_skills_dir)
 
@@ -163,13 +163,6 @@ _gstack_register_emit_unexpected_managed_targets() {
 
   while IFS= read -r dst; do
     base=${dst##*/}
-    [ -n "${_GSTACK_REGISTER_SOURCE_CODEX_NAME_EXISTS[$base]+x}" ] && continue
-    _gstack_register_skill_dir_is_managed "$dst" || continue
-    printf 'unexpected-target\tgemini/%s\t%s\n' "$base" "$dst"
-  done < <(_gstack_register_each_prefixed_skill_target "$gemini_skill_dir")
-
-  while IFS= read -r dst; do
-    base=${dst##*/}
     [ -f "$opencode_generated_dir/$base/SKILL.md" ] && continue
     _gstack_register_skill_dir_is_managed "$dst" || continue
     printf 'unexpected-target\topencode/%s\t%s\n' "$base" "$dst"
@@ -178,7 +171,7 @@ _gstack_register_emit_unexpected_managed_targets() {
 
 _gstack_register_target_fingerprint() {
   local gstack_dir="$1"
-  local claude_dir codex_dir grok_dir muse_dir gemini_ext gemini_skill_dir opencode_dir opencode_root
+  local claude_dir codex_dir grok_dir muse_dir opencode_dir opencode_root
   local opencode_generated_dir
   local generated_dir
   local i name link_name asset rel skill_dir
@@ -187,8 +180,6 @@ _gstack_register_target_fingerprint() {
   codex_dir="$(_gstack_register_codex_skills_dir)"
   grok_dir="$(_gstack_register_grok_skills_dir)"
   muse_dir="$(_gstack_register_muse_skills_dir)"
-  gemini_ext="$(_gstack_register_gemini_extension_dir)"
-  gemini_skill_dir="$(_gstack_register_gemini_skills_dir)"
   opencode_dir="$(_gstack_register_opencode_skills_dir)"
   opencode_root="$opencode_dir/gstack"
   opencode_generated_dir=$(_gstack_register_opencode_generated_skills_dir)
@@ -214,7 +205,6 @@ _gstack_register_target_fingerprint() {
     done
 
     _gstack_register_emit_target_entry "$generated_dir" "generated"
-    _gstack_register_emit_target_entry "$generated_dir/GEMINI.md" "generated/GEMINI.md"
     _gstack_register_emit_target_entry "$generated_dir/SKILLS.md" "generated/SKILLS.md"
     _gstack_register_emit_target_entry "$claude_dir/gstack" "claude/gstack"
     _gstack_register_emit_target_entry "$claude_dir/connect-chrome" "claude/connect-chrome"
@@ -279,26 +269,6 @@ _gstack_register_target_fingerprint() {
       _gstack_register_emit_target_entry "$muse_dir" "muse"
     fi
 
-    if _gstack_register_has_agent gemini; then
-      _gstack_register_emit_target_entry "$gemini_ext" "gemini-extension"
-      _gstack_register_emit_target_entry "$gemini_ext/.gstack-register-managed" \
-        "gemini-extension/.gstack-register-managed"
-      _gstack_register_emit_target_entry "$gemini_ext/gemini-extension.json" \
-        "gemini-extension/gemini-extension.json"
-      _gstack_register_emit_target_entry "$gemini_ext/GEMINI.md" "gemini-extension/GEMINI.md"
-      for i in "${!_GSTACK_REGISTER_SOURCE_SKILL_NAMES[@]}"; do
-        link_name="${link_names[$i]}"
-        _gstack_register_is_umbrella_link "$link_name" && continue
-        _gstack_register_emit_target_entry "$gemini_skill_dir/$link_name" "gemini/$link_name"
-        _gstack_register_emit_target_entry "$gemini_skill_dir/$link_name/.gstack-register-managed" \
-          "gemini/$link_name/.gstack-register-managed"
-        _gstack_register_emit_target_entry "$gemini_skill_dir/$link_name/SKILL.md" \
-          "gemini/$link_name/SKILL.md"
-      done
-    else
-      _gstack_register_emit_target_entry "$gemini_ext" "gemini-extension"
-    fi
-
     if _gstack_register_has_agent opencode; then
       _gstack_register_emit_target_entry "$opencode_generated_dir" "opencode-generated"
       _gstack_register_emit_target_entry "$opencode_generated_dir/.gstack-register-managed" \
@@ -331,7 +301,7 @@ _gstack_register_target_fingerprint() {
     fi
 
     _gstack_register_emit_unexpected_managed_targets \
-      "$gstack_dir" "$generated_dir" "$claude_dir" "$codex_dir" "$gemini_skill_dir" \
+      "$gstack_dir" "$generated_dir" "$claude_dir" "$codex_dir" \
       "$opencode_dir" "$muse_dir" "$grok_dir"
   } 2>/dev/null | LC_ALL=C sort | _gstack_register_hash_stream
 }
@@ -485,7 +455,7 @@ _gstack_register_emit_source_watch_entries() {
 
 _gstack_register_emit_target_watch_entries() {
   local gstack_dir="$1"
-  local claude_dir codex_dir grok_dir muse_dir gemini_ext gemini_skill_dir opencode_dir opencode_root
+  local claude_dir codex_dir grok_dir muse_dir opencode_dir opencode_root
   local opencode_generated_dir
   local generated_dir
   local i name link_name asset rel skill_dir
@@ -494,8 +464,6 @@ _gstack_register_emit_target_watch_entries() {
   codex_dir="$(_gstack_register_codex_skills_dir)"
   grok_dir="$(_gstack_register_grok_skills_dir)"
   muse_dir="$(_gstack_register_muse_skills_dir)"
-  gemini_ext="$(_gstack_register_gemini_extension_dir)"
-  gemini_skill_dir="$(_gstack_register_gemini_skills_dir)"
   opencode_dir="$(_gstack_register_opencode_skills_dir)"
   opencode_root="$opencode_dir/gstack"
   opencode_generated_dir=$(_gstack_register_opencode_generated_skills_dir)
@@ -509,8 +477,6 @@ _gstack_register_emit_target_watch_entries() {
   _gstack_register_emit_watch_entry "$codex_dir"
   _gstack_register_emit_watch_entry "$grok_dir"
   _gstack_register_emit_watch_entry "$muse_dir"
-  _gstack_register_emit_watch_entry "$gemini_ext"
-  _gstack_register_emit_watch_entry "$gemini_skill_dir"
   _gstack_register_emit_watch_entry "$generated_dir"
   _gstack_register_emit_watch_entry "$opencode_dir"
   _gstack_register_emit_watch_entry "$opencode_generated_dir"
@@ -525,7 +491,6 @@ _gstack_register_emit_target_watch_entries() {
     link_names[i]=$(_gstack_register_codex_skill_name "${_GSTACK_REGISTER_SOURCE_SKILL_NAMES[$i]}")
   done
 
-  _gstack_register_emit_watch_entry "$generated_dir/GEMINI.md"
   _gstack_register_emit_watch_entry "$generated_dir/SKILLS.md"
   _gstack_register_emit_watch_entry "$claude_dir/gstack"
   _gstack_register_emit_watch_entry "$claude_dir/connect-chrome"
@@ -570,18 +535,6 @@ _gstack_register_emit_target_watch_entries() {
     _gstack_register_emit_watch_entry "$muse_dir/$link_name"
     _gstack_register_emit_watch_entry "$muse_dir/$link_name/.gstack-register-managed"
     _gstack_register_emit_watch_entry "$muse_dir/$link_name/SKILL.md"
-  done
-
-  _gstack_register_emit_watch_entry "$gemini_ext"
-  _gstack_register_emit_watch_entry "$gemini_ext/.gstack-register-managed"
-  _gstack_register_emit_watch_entry "$gemini_ext/gemini-extension.json"
-  _gstack_register_emit_watch_entry "$gemini_ext/GEMINI.md"
-  for i in "${!_GSTACK_REGISTER_SOURCE_SKILL_NAMES[@]}"; do
-    link_name="${link_names[$i]}"
-    _gstack_register_is_umbrella_link "$link_name" && continue
-    _gstack_register_emit_watch_entry "$gemini_skill_dir/$link_name"
-    _gstack_register_emit_watch_entry "$gemini_skill_dir/$link_name/.gstack-register-managed"
-    _gstack_register_emit_watch_entry "$gemini_skill_dir/$link_name/SKILL.md"
   done
 
   _gstack_register_emit_watch_entry "$opencode_root"
@@ -675,7 +628,7 @@ _gstack_register_registration_cache_current() {
 
   # Recompute target state after source matches. This is the expensive part we
   # are trying to avoid most of the time, but it is still much cheaper than
-  # rewriting all generated Claude/Codex/Gemini/Grok registrations and it preserves
+  # rewriting all generated Claude/Codex/Grok registrations and it preserves
   # sync's role as a repair command when generated files disappear.
   _GSTACK_REGISTER_TARGET_FRESHNESS_CACHE_FILE="$cache_file"
   target_fingerprint=$(_gstack_register_target_fingerprint "$gstack_dir")

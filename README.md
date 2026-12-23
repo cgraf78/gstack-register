@@ -6,7 +6,7 @@
 [![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20WSL%20%7C%20Termux-lightgrey)](#requirements)
 
 `gstack-register` exposes an existing [gstack](https://github.com/garrytan/gstack)
-checkout to Claude, Codex, Gemini, Grok, Muse, and OpenCode without running gstack's
+checkout to Claude, Codex, Grok, Muse, and OpenCode without running gstack's
 heavier setup or requiring Bun. It generates the agent-specific skill shapes, repairs
 managed links, preserves unrelated skills on collisions, and caches a proven
 steady state for inexpensive repeated syncs.
@@ -144,7 +144,6 @@ Agent-visible registrations are:
 
 - Claude: `$HOME/.claude/skills/gstack-*`;
 - Codex: `$HOME/.codex/skills/gstack-*`;
-- Gemini: `$HOME/.gemini/extensions/gstack` and its `skills` child;
 - Grok: `$HOME/.grok/skills/gstack-*`;
 - Muse: `$XDG_CONFIG_HOME/muse/skills/gstack-*`; and
 - OpenCode: `$XDG_CONFIG_HOME/opencode/skills/gstack` and `gstack-*`.
@@ -157,10 +156,14 @@ it or its `SKILL.md` differs from the generated tree.
 
 The Claude-compatible target is maintained on every sync unless
 `GSTACK_REGISTER_CLAUDE` says otherwise: Claude Code can run without a `claude`
-command, and other programs can read that directory. Codex, Gemini, Grok,
-Muse, and OpenCode targets are maintained only while their corresponding
-command is available; managed targets are removed when an agent disappears.
-Unmanaged paths with the same names are warned about and preserved.
+command, and other programs can read that directory. Codex, Grok, Muse, and
+OpenCode targets are maintained only while their corresponding command is
+available; managed targets are removed when an agent disappears. Unmanaged paths
+with the same names are warned about and preserved.
+
+The Gemini CLI is no longer a target. A sync removes the extension that an
+earlier version registered in `$HOME/.gemini/extensions/gstack`, and leaves
+everything else in `$HOME/.gemini` alone, including files you added there.
 
 The registration cache lives at
 `$XDG_CACHE_HOME/gstack-register/registration-v1`, falling back to
@@ -200,9 +203,7 @@ advisory after registration succeeds; the next sync recomputes instead.
 
 Transformed skill files and caches use same-directory temporary files and
 atomic renames. The CLI owns signal cleanup for those scratch paths and
-preserves the conventional HUP, INT, and TERM statuses. The small Gemini
-extension manifest keeps its historical direct-write behavior so the refactor
-does not silently change its mode or umask semantics.
+preserves the conventional HUP, INT, and TERM statuses.
 
 ## Requirements
 
