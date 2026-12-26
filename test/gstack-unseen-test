@@ -1,0 +1,268 @@
+#!/usr/bin/env bash
+# Agents whose command this run cannot find: their registrations stay until the
+# caller says that the agent is gone.
+#
+# shellcheck disable=SC1091,SC2030,SC2031
+
+set -u
+
+repo_root=$(CDPATH='' cd "${BASH_SOURCE[0]%/*}/.." && pwd -P) || exit 1
+# shellcheck source=lib/test.sh
+. "$repo_root/test/lib/test.sh"
+
+agents='codex muse opencode grok pi'
+work=$(_tmpdir)
+home="$work/home"
+gstack_dir="$work/gstack"
+agent_bin=$(_mock_bin)
+fixture_tools=$(_fixture_tools) || exit 1
+cache_file="$home/.cache/gstack-register/registration-v1"
+muse_log="$work/muse.log"
+mkdir -p "$home" "$gstack_dir/qa" "$gstack_dir/review"
+printf -- '---\nname: gstack\ndescription: Root.\n---\n' >"$gstack_dir/SKILL.md"
+printf -- '---\nname: qa\ndescription: Checks.\n---\n' >"$gstack_dir/qa/SKILL.md"
+printf -- '---\nname: review\ndescription: Reads.\n---\n' >"$gstack_dir/review/SKILL.md"
+
+# Args: $1 = agent
+_install_agent() {
+  if [[ "$1" == muse ]]; then
+    # Android has no /usr/bin/env, and Termux only makes up for it with a variable
+    # that the clean environment of _sync drops.
+    printf '#!%s\n' "$fixture_tools/bash" >"$agent_bin/muse"
+    cat >>"$agent_bin/muse" <<'SH'
+skills_dir="$HOME/.config/muse/skills"
+printf '%s\n' "$*" >>"$MUSE_LOG"
+case "$1 ${2:-}" in
+  'skills list')
+    for skill in "$skills_dir"/gstack-*/; do
+      [ -f "$skill/SKILL.md" ] || continue
+      skill=${skill%/}
+      printf '%s user\n' "${skill##*/}"
+    done
+    ;;
+  'skills install')
+    src=$4
+    mkdir -p "$skills_dir/${src##*/}"
+    cp "$src/SKILL.md" "$src/.gstack-register-managed" "$skills_dir/${src##*/}/"
+    ;;
+  'skills uninstall') rm -rf "$skills_dir/${3:?}" ;;
+esac
+SH
+  else
+    printf '#!/usr/bin/env bash\nexit 0\n' >"$agent_bin/$1"
+  fi
+  chmod +x "$agent_bin/$1"
+}
+
+# Run a sync in the fixture; GONE is what the caller says about agents.
+_sync() {
+  env -i HOME="$home" PATH="$agent_bin:$fixture_tools" MUSE_LOG="$muse_log" \
+    GSTACK_REGISTER_SOURCE_DIR="$gstack_dir" ${GONE+GSTACK_REGISTER_GONE="$GONE"} \
+    bash "$repo_root/bin/gstack-register" sync 2>&1
+}
+
+_skills_dir() {
+  case "$1" in
+    codex) REPLY="$home/.codex/skills" ;;
+    muse) REPLY="$home/.config/muse/skills" ;;
+    opencode) REPLY="$home/.config/opencode/skills" ;;
+    grok) REPLY="$home/.grok/skills" ;;
+    pi) REPLY="$home/.pi/agent/skills" ;;
+  esac
+}
+
+# Print every entry of an agent's directory with its link target or checksum.
+_skills_of() {
+  local entry
+  _skills_dir "$1"
+  for entry in "$REPLY"/* "$REPLY"/*/* "$REPLY"/*/.gstack-register-managed; do
+    if [[ -L "$entry" ]]; then
+      printf '%s -> %s\n' "$entry" "$(readlink "$entry")"
+    elif [[ -f "$entry" ]]; then
+      printf '%s %s\n' "$entry" "$(cksum <"$entry")"
+    elif [[ -d "$entry" ]]; then
+      printf '%s/\n' "$entry"
+    fi
+  done
+}
+
+_all_skills() {
+  local agent
+  for agent in $agents; do _skills_of "$agent"; done
+}
+
+for agent in $agents; do _install_agent "$agent"; done
+_sync >/dev/null
+_assert_exit "setup: a sync registers every agent" 0 "$?"
+for agent in $agents; do
+  _skills_dir "$agent"
+  _assert_file_exists "setup: $agent has its skill" "$REPLY/gstack-qa/SKILL.md"
+done
+all=$(_all_skills)
+
+# --- one agent out of sight -------------------------------------------------
+for agent in $agents; do
+  mv "$agent_bin/$agent" "$work/hidden"
+  out=$(_sync)
+  _assert_exit "$agent out of sight: the sync succeeds" 0 "$?"
+  _assert_contains "$agent out of sight: nothing to do" "registration current" "$out"
+  # A newer directory sends the check through both fingerprints.
+  _skills_dir "$agent"
+  touch -t 203001010000 "$REPLY" "$gstack_dir/qa/SKILL.md"
+  _assert_contains "$agent out of sight: a touched directory is no change" \
+    "registration current" "$(_sync)"
+  touch "$REPLY" "$gstack_dir/qa/SKILL.md"
+  rm -f "$cache_file"
+  _sync >/dev/null
+  _assert_exit "$agent out of sight: a full pass succeeds" 0 "$?"
+  _assert_eq "$agent out of sight: a full pass leaves every skill" "$all" "$(_all_skills)"
+  mv "$work/hidden" "$agent_bin/$agent"
+  : >"$muse_log"
+  _sync >/dev/null
+  _assert_eq "$agent is back: every skill is as before" "$all" "$(_all_skills)"
+  _assert_not_contains "$agent is back: Muse installs nothing again" \
+    "install" "$(cat "$muse_log")"
+done
+
+# --- a change that one agent misses -----------------------------------------
+# The cache still says that the agent is registered when the change comes.
+for agent in $agents; do
+  mv "$agent_bin/$agent" "$work/hidden"
+  printf 'Seen without %s.\n' "$agent" >>"$gstack_dir/qa/SKILL.md"
+  _sync >/dev/null
+  mv "$work/hidden" "$agent_bin/$agent"
+  _sync >/dev/null
+  _skills_dir "$agent"
+  _assert_contains "$agent is back: it gets a change made meanwhile" \
+    "Seen without $agent." "$(cat "$REPLY/gstack-qa/SKILL.md")"
+done
+all=$(_all_skills)
+
+# --- all agents out of sight ------------------------------------------------
+mkdir "$work/all"
+mv "$agent_bin"/* "$work/all/"
+rm -f "$cache_file"
+_sync >/dev/null
+_assert_exit "no agent in sight: the sync succeeds" 0 "$?"
+_assert_eq "no agent in sight: every skill stays" "$all" "$(_all_skills)"
+
+# A change that a kept agent missed must reach it once it is back.
+printf 'New text.\n' >>"$gstack_dir/qa/SKILL.md"
+_sync >/dev/null
+mv "$work/all"/* "$agent_bin/"
+_sync >/dev/null
+for agent in $agents; do
+  _skills_dir "$agent"
+  _assert_contains "$agent is back: it gets the change it missed" \
+    "New text." "$(cat "$REPLY/gstack-qa/SKILL.md")"
+done
+all=$(_all_skills)
+
+# --- an agent that never was here -------------------------------------------
+fresh_home="$work/fresh"
+mkdir "$fresh_home"
+(
+  home=$fresh_home
+  agent_bin=$(_mock_bin)
+  _sync >/dev/null
+)
+for path in .codex .grok .pi .config/muse .config/opencode; do
+  _assert_path_missing "an agent that was never here gets no $path" "$fresh_home/$path"
+done
+
+# --- agents that are gone ---------------------------------------------------
+out=$(GONE='codex pi' _sync)
+_assert_exit "gone but found: the sync succeeds" 0 "$?"
+_assert_eq "gone but found: the skills stay" "$all" "$(_all_skills)"
+
+mv "$agent_bin/codex" "$agent_bin/pi" "$agent_bin/muse" "$work/all/"
+before=$(
+  _skills_of opencode
+  _skills_of grok
+  _skills_of muse
+)
+mkdir -p "$home/.codex/skills/mine"
+printf 'mine\n' >"$home/.codex/skills/mine/SKILL.md"
+GONE=$'codex\tpi\n' _sync >/dev/null
+_assert_exit "gone: the sync succeeds" 0 "$?"
+_assert_eq "gone: Codex keeps only the user's skill" "mine" "$(ls "$home/.codex/skills")"
+_assert_eq "gone: Pi keeps nothing of ours" "" "$(ls "$home/.pi/agent/skills")"
+_assert_eq "gone: the others keep their skills, seen or not" \
+  "$before" "$(
+    _skills_of opencode
+    _skills_of grok
+    _skills_of muse
+  )"
+_sync >/dev/null
+_assert_eq "gone: a later sync without that word brings nothing back" \
+  "mine" "$(ls "$home/.codex/skills")"
+mv "$work/all"/* "$agent_bin/"
+_sync >/dev/null
+_assert_file_exists "gone: a returning agent gets its skills again" \
+  "$home/.codex/skills/gstack-qa/SKILL.md"
+rm -rf "$home/.codex/skills/mine"
+
+# A full pass without the agent must not count as its removal.
+for agent in $agents; do
+  rm -f "$agent_bin/$agent" "$cache_file"
+  _sync >/dev/null
+  GONE=$agent _sync >/dev/null
+  _skills_dir "$agent"
+  _assert_eq "gone: $agent is cleaned after a full pass without it" "" "$(ls "$REPLY")"
+  _install_agent "$agent"
+  _sync >/dev/null
+  _assert_file_exists "gone: $agent gets its skills again" "$REPLY/gstack-qa/SKILL.md"
+done
+
+# The command that the override names can be the one that was uninstalled.
+mv "$agent_bin/opencode" "$work/hidden"
+env -i HOME="$home" PATH="$agent_bin:$fixture_tools" GSTACK_REGISTER_SOURCE_DIR="$gstack_dir" \
+  MUSE_LOG="$muse_log" GSTACK_REGISTER_OPENCODE_COMMAND="$agent_bin/opencode" \
+  GSTACK_REGISTER_GONE=opencode bash "$repo_root/bin/gstack-register" sync >/dev/null 2>&1
+_assert_exit "gone: OpenCode with an override that names nothing" 0 "$?"
+_assert_eq "gone: that OpenCode loses its skills" "" "$(ls "$home/.config/opencode/skills")"
+mv "$work/hidden" "$agent_bin/opencode"
+_sync >/dev/null
+
+# Pi's folder can be a link to another agent's.
+rm -rf "$home/.pi/agent/skills"
+ln -s "$home/.codex/skills" "$home/.pi/agent/skills"
+_sync >/dev/null
+mv "$agent_bin/pi" "$agent_bin/codex" "$work/all/"
+GONE=codex _sync >/dev/null
+_assert_file_exists "gone: Pi out of sight keeps the folder that it shares with Codex" \
+  "$home/.pi/agent/skills/gstack-qa/SKILL.md"
+GONE='codex pi' _sync >/dev/null
+_assert_eq "gone: without both, the shared folder is cleaned" "" "$(ls "$home/.codex/skills")"
+rm -f "$home/.pi/agent/skills"
+ln -s "$home/.claude/skills" "$home/.pi/agent/skills"
+env -i HOME="$home" PATH="$agent_bin:$fixture_tools" GSTACK_REGISTER_SOURCE_DIR="$gstack_dir" \
+  MUSE_LOG="$muse_log" GSTACK_REGISTER_CLAUDE=no \
+  bash "$repo_root/bin/gstack-register" sync >/dev/null 2>&1
+_assert_file_exists "gone: Pi out of sight keeps the folder that it shares with Claude" \
+  "$home/.pi/agent/skills/gstack-qa/SKILL.md"
+rm -f "$home/.pi/agent/skills"
+mv "$work/all"/* "$agent_bin/"
+_sync >/dev/null
+
+# --- names that cannot be right ---------------------------------------------
+all=$(_all_skills)
+mv "$agent_bin"/* "$work/all/"
+for name in kodex claude 'pi,codex' '*'; do
+  out=$(GONE="$name" _sync)
+  _assert_exit "wrong name '$name': the sync goes on" 0 "$?"
+  _assert_contains "wrong name '$name': a warning names the variable" \
+    "warning: GSTACK_REGISTER_GONE" "$out"
+  _assert_eq "wrong name '$name': nothing is removed" "$all" "$(_all_skills)"
+done
+for name in '' ' '; do
+  GONE="$name" _sync >/dev/null
+  _assert_exit "an empty list ('$name') names nobody" 0 "$?"
+  _assert_eq "an empty list ('$name') removes nothing" "$all" "$(_all_skills)"
+done
+
+out=$(GONE='kodex pi' _sync)
+_assert_eq "a wrong name does not keep a right one from its effect" \
+  "" "$(ls "$home/.pi/agent/skills")"
+
+_test_summary

@@ -52,7 +52,7 @@ Local (also lints the programs already listed in
 test/run
 ```
 
-`test/run` hard-codes its seven suites. A new suite runs only once it is
+`test/run` hard-codes its eight suites. A new suite runs only once it is
 added to that list and to `test/README.md`.
 
 ## CI and generated files

@@ -305,6 +305,8 @@ if _gstack_register_has_agent opencode; then
 else
   _pass "OpenCode: fixture models agent removal independently of the host"
 fi
+GSTACK_REGISTER_GONE=opencode
+export GSTACK_REGISTER_GONE
 if gstack_register_sync; then
   _fail "OpenCode: an agent-removal failure fails registration"
 else
@@ -315,9 +317,10 @@ _assert_eq "OpenCode: failed agent removal does not replace the current cache" \
 "$GSTACK_OPENCODE_REAL_RM" -f "$mock_bin/rm"
 hash -r
 gstack_register_sync
-_assert_file_missing "OpenCode: removes the managed root when the agent disappears" \
+unset GSTACK_REGISTER_GONE
+_assert_file_missing "OpenCode: removes the managed root when the agent is gone" \
   "$opencode_root/SKILL.md"
-_assert_file_missing "OpenCode: removes managed skills when the agent disappears" \
+_assert_file_missing "OpenCode: removes managed skills when the agent is gone" \
   "$fixture_home/.config/opencode/skills/gstack-qa/SKILL.md"
 _assert_file_content "OpenCode: agent removal preserves unmanaged collisions" \
   "unmanaged" "$fixture_home/.config/opencode/skills/gstack-review/SKILL.md"

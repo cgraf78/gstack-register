@@ -106,16 +106,19 @@ warn and do not fail-open to the full set. Global exclusions still apply first.
 See [`examples/skills-grok-allow`](examples/skills-grok-allow) for a copyable
 template.
 
-Five integration overrides are supported:
+Six integration overrides are supported:
 
 - `GSTACK_REGISTER_SOURCE_DIR` selects an existing gstack checkout;
 - `GSTACK_REGISTER_SKILL_EXCLUDE_FILE` selects a policy file;
 - `GSTACK_REGISTER_SKILL_GROK_ALLOW_FILE` selects the Grok allowlist;
 - `GSTACK_REGISTER_OPENCODE_COMMAND` selects an OpenCode-compatible executable;
-  and
 - `GSTACK_REGISTER_CLAUDE` says whether to maintain the Claude-compatible
   target: `yes` (the default), `no` to remove it, or `keep` to maintain it only
-  where it exists already.
+  where it exists already; and
+- `GSTACK_REGISTER_GONE` names agents that were uninstalled, separated by
+  spaces: `codex`, `grok`, `muse`, `opencode`, or `pi`. `sync` removes what it
+  registered for them, unless their command is there after all. Another name
+  only gives a warning.
 
 Path overrides must be absolute. Relative XDG roots fall back to their standard
 HOME locations rather than making generated state depend on the current
@@ -159,9 +162,13 @@ it or its `SKILL.md` differs from the generated tree.
 The Claude-compatible target is maintained on every sync unless
 `GSTACK_REGISTER_CLAUDE` says otherwise: Claude Code can run without a `claude`
 command, and other programs can read that directory. Codex, Grok, Muse,
-OpenCode, and Pi targets are maintained only while their corresponding command is
-available; managed targets are removed when an agent disappears. Unmanaged paths
-with the same names are warned about and preserved.
+OpenCode, and Pi targets are maintained while their corresponding command is
+available. When it is not, `sync` leaves the target as it is: a scheduled job or
+a plain `ssh` command can have a shorter `PATH` than the terminal in which the
+agent works, so a missing command does not prove that the agent was uninstalled.
+After uninstalling an agent, run `GSTACK_REGISTER_GONE=<agent> gstack-register
+sync` once to remove its registrations. Unmanaged paths with the same names are
+warned about and preserved.
 
 The Gemini CLI is no longer a target. If an earlier version registered an
 extension for it, remove `$HOME/.gemini/extensions/gstack` and `GEMINI.md` in
@@ -171,7 +178,7 @@ The registration cache lives at
 `$XDG_CACHE_HOME/gstack-register/registration-v1`, falling back to
 `$HOME/.cache`. It fingerprints every input and expected output, then uses a
 watched mtime inventory to avoid rescanning unchanged trees. Missing targets,
-source changes, exclusions, the Grok allowlist, agent availability, stale
+source changes, exclusions, the Grok allowlist, a new or gone agent, stale
 managed targets, and runtime-asset changes all force a full repair pass.
 
 ## Migration and cleanup

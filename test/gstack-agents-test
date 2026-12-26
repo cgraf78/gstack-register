@@ -679,9 +679,9 @@ else
   _fail "gstack: registration reuses source skill scan (expected <= 10 scans, got $_gstack_source_scan_count)"
 fi
 
-# Losing the Muse CLI skips the target and unregisters it; regaining the CLI
-# reinstalls on the next sync. The override models a Muse-less machine without
-# depending on host-installed commands.
+# A caller that says Muse is gone gets the target unregistered without its CLI;
+# regaining the CLI reinstalls on the next sync. The override models a Muse-less
+# machine without depending on host-installed commands.
 eval "$(declare -f _gstack_register_has_agent | sed \
   '1s/_gstack_register_has_agent/_orig_muse_gstack_register_has_agent/')"
 # shellcheck disable=SC2329  # gstack_register_sync invokes this by name.
@@ -692,15 +692,15 @@ _gstack_register_has_agent() {
   _orig_muse_gstack_register_has_agent "$@"
 }
 : >"$_gstack_muse_log"
-if gstack_register_sync; then
-  _pass "gstack: sync unregisters Muse when the CLI is missing"
+if GSTACK_REGISTER_GONE=muse gstack_register_sync; then
+  _pass "gstack: sync unregisters a gone Muse"
 else
-  _fail "gstack: sync unregisters Muse when the CLI is missing"
+  _fail "gstack: sync unregisters a gone Muse"
 fi
-_assert_eq "gstack: missing Muse CLI issues no CLI calls" "" "$(cat "$_gstack_muse_log")"
-_assert_file_missing "gstack: missing Muse CLI removes managed Muse skill" \
+_assert_eq "gstack: a gone Muse gets no CLI calls" "" "$(cat "$_gstack_muse_log")"
+_assert_file_missing "gstack: a gone Muse loses its managed skill" \
   "$_gstack_home/.config/muse/skills/gstack-qa/SKILL.md"
-_assert_file_exists "gstack: missing Muse CLI preserves unmanaged Muse skill" \
+_assert_file_exists "gstack: a gone Muse keeps an unmanaged skill" \
   "$_gstack_home/.config/muse/skills/gstack-keep/SKILL.md"
 eval "$(declare -f _orig_muse_gstack_register_has_agent | sed \
   '1s/_orig_muse_gstack_register_has_agent/_gstack_register_has_agent/')"
@@ -1044,8 +1044,8 @@ _assert_path_missing "gstack pi: a stale link goes" "$_gstack_pi_skills/gstack-g
 mkdir -p "$_gstack_pi_skills/mine"
 printf -- '---\nname: mine\n---\n' >"$_gstack_pi_skills/mine/SKILL.md"
 rm -f "$_gstack_merge_agent_bin/pi"
-gstack_register_sync >/dev/null
-_assert_path_missing "gstack pi: links go with the command" "$_gstack_pi_skills/gstack-qa"
+GSTACK_REGISTER_GONE=pi gstack_register_sync >/dev/null
+_assert_path_missing "gstack pi: a gone Pi loses its links" "$_gstack_pi_skills/gstack-qa"
 _assert_file_exists "gstack pi: another user skill stays" "$_gstack_pi_skills/mine/SKILL.md"
 mkdir "$_gstack_pi_skills/gstack-qa"
 printf -- '---\nname: gstack-qa\n---\nuser\n' >"$_gstack_pi_skills/gstack-qa/SKILL.md"
@@ -1054,7 +1054,7 @@ _assert_contains "gstack pi: warns about a user's skill of the same name" \
   "skipping unmanaged Pi skill at $_gstack_pi_skills/gstack-qa" "$(gstack_register_sync 2>&1)"
 _assert_contains "gstack pi: a user's skill of the same name stays" \
   user "$(cat "$_gstack_pi_skills/gstack-qa/SKILL.md")"
-# Only links into the generated tree are ours, with and without the command.
+# Only links into the generated tree are ours, with Pi and when it is gone.
 rm -rf "$_gstack_pi_skills/gstack-qa"
 cp -RL "$_gstack_pi_shared/gstack-qa" "$_gstack_pi_skills/gstack-qa"
 cp -RL "$_gstack_pi_shared/gstack-qa" "$_gstack_pi_skills/copy"
@@ -1064,7 +1064,7 @@ touch "$_gstack_pi_skills/gstack-qa/notes" "$_gstack_pi_skills/copy/notes" "$_gs
 ln -s "$_gstack_merge_repo/qa" "$_gstack_pi_skills/checkout"
 for _gstack_pi_state in present gone; do
   [[ $_gstack_pi_state == present ]] || rm -f "$_gstack_merge_agent_bin/pi"
-  _gstack_resync >/dev/null
+  GSTACK_REGISTER_GONE=pi _gstack_resync >/dev/null
   for _gstack_pi_own in gstack-qa copy mixed; do
     _assert_file_exists "gstack pi: a user's $_gstack_pi_own stays ($_gstack_pi_state)" \
       "$_gstack_pi_skills/$_gstack_pi_own/notes"
@@ -1076,7 +1076,7 @@ rm -rf "$_gstack_merge_home/.pi"
 mkdir -p "$_gstack_merge_home/.pi/agent"
 ln -s "$_gstack_merge_home/.claude/skills" "$_gstack_pi_skills"
 for _gstack_pi_claude in yes keep; do
-  GSTACK_REGISTER_CLAUDE=$_gstack_pi_claude _gstack_resync >/dev/null
+  GSTACK_REGISTER_GONE=pi GSTACK_REGISTER_CLAUDE=$_gstack_pi_claude _gstack_resync >/dev/null
   _assert_file_exists "gstack pi: a folder shared with Claude keeps its skills ($_gstack_pi_claude)" \
     "$_gstack_merge_home/.claude/skills/gstack-qa/SKILL.md"
 done
@@ -1130,11 +1130,11 @@ unset _GSTACK_REGISTER_SOURCE_CACHE_DIR _GSTACK_REGISTER_SOURCE_SKILL_DIRS \
   _GSTACK_REGISTER_SOURCE_CODEX_NAME_EXISTS
 
 # ---------------------------------------------------------------------------
-# gstack muse: sync on a machine without the Muse CLI unregisters the target.
+# gstack muse: sync on a machine whose Muse is gone unregisters the target.
 # Keep this fixture independent of host-installed commands with a restricted
 # PATH, mirroring the Codex-only migration fixture above.
 # ---------------------------------------------------------------------------
-echo "=== gstack muse: missing CLI ==="
+echo "=== gstack muse: gone ==="
 _gstack_muse_absent_home=$(_tmpdir)
 _gstack_muse_absent_repo="$_gstack_muse_absent_home/.local/share/garrytan/gstack"
 _gstack_muse_absent_bin=$(_mock_bin)
@@ -1181,16 +1181,16 @@ if _gstack_register_has_agent muse; then
 else
   _pass "gstack: Muse CLI is absent from the fixture PATH"
 fi
-if gstack_register_sync; then
+if GSTACK_REGISTER_GONE=muse gstack_register_sync; then
   _pass "gstack: sync succeeds without the Muse CLI"
 else
   _fail "gstack: sync succeeds without the Muse CLI"
 fi
-_assert_path_missing "gstack: missing Muse CLI removes managed Muse skill" \
+_assert_path_missing "gstack: a gone Muse loses a managed skill of an earlier version" \
   "$_gstack_muse_absent_home/.config/muse/skills/gstack-qa"
-_assert_file_exists "gstack: missing Muse CLI preserves unmanaged Muse skill" \
+_assert_file_exists "gstack: a gone Muse keeps an unmanaged skill beside it" \
   "$_gstack_muse_absent_home/.config/muse/skills/gstack-keep/SKILL.md"
-_assert_file_exists "gstack: missing Muse CLI still links Codex skill" \
+_assert_file_exists "gstack: a gone Muse does not keep Codex from its skill" \
   "$_gstack_muse_absent_home/.codex/skills/gstack-qa/SKILL.md"
 
 HOME=$_saved_home

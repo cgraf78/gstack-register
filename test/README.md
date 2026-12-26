@@ -1,11 +1,11 @@
 # Tests
 
-`test/run` executes seven standalone suites:
+`test/run` executes eight standalone suites:
 
 - `cli-test` covers the public command, XDG roots, absolute-path validation,
   legacy takeover ordering, source-absent uninstall, and signal cleanup;
 - `gstack-cache-test` covers the cold/warm sync lifecycle, fingerprint rescue of
-  mtime-only touches, target repair, agent-availability invalidation,
+  mtime-only touches, target repair, new, gone, and unseen agents,
   fingerprint input goldens, and the target-fingerprint skip on source-only
   trips;
 - `gstack-register-test` covers discovery, built-in skips, every exclusion-file
@@ -16,6 +16,9 @@
 - `gstack-agents-test` covers Claude, Codex, Grok, Muse, Pi, generated
   content, Grok allowlist and rewrite, cache fast paths and races, stale
   cleanup, uninstall, and historical state migration;
+- `gstack-unseen-test` covers agents whose command a run cannot find: their
+  registrations stay for every agent, with and without a cache, until the caller
+  names an agent as gone, and wrong names change nothing;
 - `gstack-provenance-test` covers the generated `SKILLS.md` provenance index
   against the provider's own source scan, guard-shaped absolute runtime path
   rewrites, checkout relocation repair, index pruning and repair, and index
