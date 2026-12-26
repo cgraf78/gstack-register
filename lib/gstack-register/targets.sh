@@ -181,6 +181,27 @@ _gstack_register_muse_skill_current() {
     "$muse_dir/$link_name/SKILL.md"
 }
 
+# Install one skill. Muse prints its banner and a note for every frontmatter
+# field it does not use, which for all skills together is a few hundred lines
+# that nobody can act on. They would hide the one install that failed, so only
+# an install that failed, or that left another skill in place than the one
+# given, shows what Muse said.
+_gstack_register_muse_install_skill() {
+  local source="$1" muse_dir="$2" output rc=0
+  output=$(muse skills install --force "$source" 2>&1) || rc=$?
+  if ((rc == 0)) && _gstack_register_files_equal \
+    "$source/SKILL.md" "$muse_dir/${source##*/}/SKILL.md"; then
+    return 0
+  fi
+  _gstack_register_warn "$output"
+  if ((rc == 0)); then
+    _gstack_register_warn "gstack-register: warning: Muse did not install $source as it is"
+    return 0
+  fi
+  _gstack_register_warn "gstack-register: Muse could not install $source (exit $rc)"
+  return 1
+}
+
 _gstack_register_muse_uninstall_skill() {
   local muse_dir="$1" id="$2" dst="$1/$2"
   if { [ -e "$dst" ] || [ -L "$dst" ]; } &&
@@ -219,7 +240,7 @@ _gstack_register_muse() {
         continue
       fi
     fi
-    muse skills install --force "$generated_dir/$link_name" || rc=1
+    _gstack_register_muse_install_skill "$generated_dir/$link_name" "$muse_dir" || rc=1
   done
   while IFS= read -r id || [[ -n "$id" ]]; do
     [[ -n "$id" ]] || continue
