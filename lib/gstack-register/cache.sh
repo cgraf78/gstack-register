@@ -11,9 +11,9 @@ _gstack_register_source_fingerprint() {
 
   {
     # The source fingerprint captures every input that can change what the
-    # registration step should produce. Agent availability is included because
-    # losing Codex/Grok/Muse/OpenCode should remove registrations for that
-    # agent, while gaining one should create them on the next sync.
+    # registration step should produce. Agent states are included because an
+    # agent that the caller says is gone loses its registrations, while one that
+    # appears gets them on the next sync.
     printf 'version\t%s\n' "$_GSTACK_REGISTER_REGISTRATION_CACHE_VERSION"
     # Generated bodies bake the checkout's absolute path into rewritten runtime
     # references and source markers. The skill entries below are checkout
@@ -53,7 +53,7 @@ _gstack_register_source_fingerprint() {
     # would invalidate (and spuriously re-register) on every runtime-dir
     # change that the target proof ignores. Agent appearance already
     # invalidates via the `agent` lines below, so no transition is missed.
-    if _gstack_register_has_agent opencode; then
+    if _gstack_register_agent_registered opencode; then
       while IFS=$'\t' read -r source rel kind; do
         [ -n "$source" ] || continue
         if [ "$kind" = file ]; then
@@ -67,10 +67,7 @@ _gstack_register_source_fingerprint() {
       done < <(_gstack_register_each_opencode_runtime_source_candidate "$gstack_dir")
     fi
     for agent in "${_GSTACK_REGISTER_KNOWN_AGENTS[@]}"; do
-      printf 'agent\t%s\t%s\n' "$agent" "$(
-        _gstack_register_has_agent "$agent"
-        printf '%s' "$?"
-      )"
+      printf 'agent\t%s\t%s\n' "$agent" "$(_gstack_register_agent_state "$agent")"
     done
 
     while IFS= read -r skill_dir; do
@@ -234,7 +231,7 @@ _gstack_register_target_fingerprint() {
         "claude/$link_name/SKILL.md"
     done
 
-    if _gstack_register_has_agent codex; then
+    if _gstack_register_agent_registered codex; then
       _gstack_register_emit_target_entry "$codex_dir/gstack" "codex/gstack"
       for i in "${!_GSTACK_REGISTER_SOURCE_SKILL_NAMES[@]}"; do
         link_name="${link_names[$i]}"
@@ -248,7 +245,7 @@ _gstack_register_target_fingerprint() {
       _gstack_register_emit_target_entry "$codex_dir/gstack" "codex/gstack"
     fi
 
-    if _gstack_register_has_agent grok; then
+    if _gstack_register_agent_registered grok; then
       _gstack_register_emit_target_entry "$grok_dir/gstack" "grok/gstack"
       _gstack_register_emit_target_entry "$grok_dir/connect-chrome" "grok/connect-chrome"
       for i in "${!_GSTACK_REGISTER_SOURCE_SKILL_NAMES[@]}"; do
@@ -264,7 +261,7 @@ _gstack_register_target_fingerprint() {
       _gstack_register_emit_target_entry "$grok_dir/gstack" "grok/gstack"
     fi
 
-    if _gstack_register_has_agent muse; then
+    if _gstack_register_agent_registered muse; then
       for i in "${!_GSTACK_REGISTER_SOURCE_SKILL_NAMES[@]}"; do
         link_name="${link_names[$i]}"
         _gstack_register_is_umbrella_link "$link_name" && continue
@@ -277,7 +274,7 @@ _gstack_register_target_fingerprint() {
       _gstack_register_emit_target_entry "$muse_dir" "muse"
     fi
 
-    if _gstack_register_has_agent pi; then
+    if _gstack_register_agent_registered pi; then
       for i in "${!_GSTACK_REGISTER_SOURCE_SKILL_NAMES[@]}"; do
         link_name="${link_names[$i]}"
         _gstack_register_is_umbrella_link "$link_name" && continue
@@ -286,7 +283,7 @@ _gstack_register_target_fingerprint() {
       done
     fi
 
-    if _gstack_register_has_agent opencode; then
+    if _gstack_register_agent_registered opencode; then
       _gstack_register_emit_target_entry "$opencode_generated_dir" "opencode-generated"
       _gstack_register_emit_target_entry "$opencode_generated_dir/.gstack-register-managed" \
         "opencode-generated/.gstack-register-managed"
@@ -596,7 +593,26 @@ _gstack_register_emit_registration_watch_entries() {
 }
 
 _gstack_register_registration_cache_current() {
-  local gstack_dir="$1" cache_file source_fingerprint target_fingerprint rearm_fence=''
+  local cache_file key agent state rc=0
+  cache_file=$(_gstack_register_registration_cache_file)
+  [ -f "$cache_file" ] || return 1
+
+  _GSTACK_REGISTER_CACHED_AGENTS=()
+  while IFS=$'\t' read -r key agent state; do
+    # The agents come before the long list of watched paths.
+    [ "$key" != watch ] || break
+    if [ "$key" = agent ] && [ -n "$agent" ]; then
+      _GSTACK_REGISTER_CACHED_AGENTS["$agent"]="$state"
+    fi
+  done <"$cache_file"
+  _gstack_register_prove_registration_cache "$1" "$cache_file" || rc=1
+  # A cache written after this describes the sync that wrote it.
+  _GSTACK_REGISTER_CACHED_AGENTS=()
+  return "$rc"
+}
+
+_gstack_register_prove_registration_cache() {
+  local gstack_dir="$1" cache_file="$2" source_fingerprint target_fingerprint rearm_fence=''
   local cached_source='' cached_target='' key value
 
   # A symlinked upstream state directory or a missing takeover stamp means the
@@ -604,9 +620,6 @@ _gstack_register_registration_cache_current() {
   # that repair and the legacy generated-root cleanup have both succeeded.
   [ ! -L "$(_gstack_register_upstream_state_dir)" ] || return 1
   [ -f "$(gstack_register_migration_stamp)" ] || return 1
-
-  cache_file=$(_gstack_register_registration_cache_file)
-  [ -f "$cache_file" ] || return 1
 
   if _gstack_register_registration_watch_current "$cache_file"; then
     return 0

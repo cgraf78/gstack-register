@@ -125,6 +125,13 @@ The target fingerprint includes each expected agent link, generated file,
 marker, and unexpected managed child. A cache entry also stores mtime watch
 records for the relevant sources, outputs, and parent directories.
 
+An agent's state is present, gone, or out of sight. Only the caller can say that
+an agent is gone, because a missing command may only mean a shorter `PATH`. A
+sync does nothing for an agent out of sight, so the check takes over what the
+cache recorded about it: runs that see an agent and runs that do not can
+alternate without a full pass. A full pass in between records that it skipped
+the agent, and the next run that sees the agent brings its target up to date.
+
 An unchanged watch inventory is the cheapest fast path. A newer path falls
 back to source and target fingerprints. When those still match, the cache is
 re-armed to a timestamp captured before validation so a concurrent mutation

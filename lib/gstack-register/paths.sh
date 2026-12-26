@@ -260,12 +260,14 @@ _gstack_register_has_agent() {
 }
 
 # A set-but-unusable GSTACK_REGISTER_OPENCODE_COMMAND must never read as
-# "opencode absent": sync would then dispatch the uninstall path and remove
-# working registrations. Validate up front and fail closed instead.
+# "opencode absent": sync would then skip the agent, or remove its working
+# registrations if the caller calls it gone. Validate up front and fail closed.
 _gstack_register_check_opencode_override() {
   local override="${GSTACK_REGISTER_OPENCODE_COMMAND:-}"
   local resolved=""
   [[ -z "$override" ]] && return 0
+  # The caller says that this command was uninstalled.
+  ! _gstack_register_called_gone opencode || return 0
   case "$override" in
     */*)
       # `-f` as well as `-x`: directories are `-x` but `command -v` rejects
@@ -292,12 +294,80 @@ _gstack_register_check_opencode_override() {
   return 1
 }
 
-_gstack_register_agent_state() {
-  if _gstack_register_has_agent "$1"; then
-    printf '0\n'
-  else
-    printf '1\n'
+# Say which names in GSTACK_REGISTER_GONE have no effect. That is no failure:
+# ignoring a name only leaves files in place.
+_gstack_register_check_gone_agents() {
+  local -a gone=()
+  local agent
+  read -r -d '' -a gone <<<"${GSTACK_REGISTER_GONE:-}" || true
+  for agent in ${gone[@]+"${gone[@]}"}; do
+    case "$agent" in
+      codex | muse | opencode | grok | pi) ;;
+      claude)
+        _gstack_register_warn \
+          "gstack-register: warning: GSTACK_REGISTER_GONE ignores claude; use GSTACK_REGISTER_CLAUDE=no"
+        ;;
+      *)
+        _gstack_register_warn \
+          "gstack-register: warning: GSTACK_REGISTER_GONE names an unknown agent: $agent"
+        ;;
+    esac
+  done
+}
+
+_gstack_register_called_gone() {
+  local gone=" ${GSTACK_REGISTER_GONE:-} "
+  [[ "${gone//[[:space:]]/ }" == *" $1 "* ]]
+}
+
+# Set REPLY to what a sync does with an agent's target: register, keep or
+# remove.
+#
+# A command that this run cannot find does not prove that its agent was
+# uninstalled: a scheduled job or a plain ssh command can have a shorter PATH
+# than the terminal in which the agent was registered. So the target then stays
+# as it is, and only the caller can say that the agent is gone.
+_gstack_register_agent_action() {
+  local agent="$1"
+  if _gstack_register_has_agent "$agent"; then
+    REPLY=register
+    return 0
   fi
+  # Claude has its own choice, which never depends on a command.
+  if [[ "$agent" != claude ]] && ! _gstack_register_called_gone "$agent"; then
+    REPLY=keep
+    return 0
+  fi
+  # Pi's folder can be a link to this agent's. A Pi out of sight still needs
+  # what is in it.
+  if [[ "$agent" != pi && "$(_gstack_register_pi_skills_dir)" -ef "$("_gstack_register_${agent}_skills_dir")" ]]; then
+    _gstack_register_agent_action pi
+    [[ "$REPLY" != keep ]] || return 0
+  fi
+  REPLY=remove
+}
+
+# What the registration cache says about each agent, while a sync checks whether
+# that cache is current.
+declare -A _GSTACK_REGISTER_CACHED_AGENTS=()
+
+# Print the state of an agent as the cache records it: 0 registered, 1 removed,
+# keep for one that the sync left as it was.
+#
+# A sync does nothing for a kept agent, so whatever the cache says about it is
+# still right. Taking that over lets runs that see an agent and runs that do not
+# alternate without a full pass each time.
+_gstack_register_agent_state() {
+  _gstack_register_agent_action "$1"
+  case "$REPLY" in
+    register) printf '0\n' ;;
+    remove) printf '1\n' ;;
+    *) printf '%s\n' "${_GSTACK_REGISTER_CACHED_AGENTS[$1]:-keep}" ;;
+  esac
+}
+
+_gstack_register_agent_registered() {
+  [[ "$(_gstack_register_agent_state "$1")" == 0 ]]
 }
 
 _gstack_register_validate_runtime_paths() {

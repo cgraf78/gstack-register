@@ -69,6 +69,9 @@ relative. GSTACK_REGISTER_SOURCE_DIR, GSTACK_REGISTER_SKILL_EXCLUDE_FILE,
 GSTACK_REGISTER_SKILL_GROK_ALLOW_FILE, and GSTACK_REGISTER_OPENCODE_COMMAND
 provide explicit integration overrides. GSTACK_REGISTER_CLAUDE=yes|no|keep says
 whether to maintain the Claude-compatible target; the default is yes.
+
+An agent whose command cannot be found keeps its registrations. To remove them,
+name it: GSTACK_REGISTER_GONE="codex pi" gstack-register sync.
 EOF
 }
 

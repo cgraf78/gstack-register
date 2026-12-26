@@ -164,9 +164,18 @@ agent_out=$(_sync)
 _assert_not_contains "cache lifecycle: agent appearing regenerates" \
   "current" "$agent_out"
 rm "$mockbin/codex"
-agent_gone_out=$(_sync)
-_assert_not_contains "cache lifecycle: agent disappearing regenerates" \
+agent_unseen_out=$(_sync)
+_assert_contains "cache lifecycle: an agent out of sight keeps the cache current" \
+  "current" "$agent_unseen_out"
+agent_gone_out=$(GSTACK_REGISTER_GONE=codex _sync)
+_assert_not_contains "cache lifecycle: a gone agent regenerates" \
   "current" "$agent_gone_out"
+agent_gone_out=$(GSTACK_REGISTER_GONE=codex _sync)
+_assert_contains "cache lifecycle: an agent that stays gone keeps the cache current" \
+  "current" "$agent_gone_out"
+agent_unseen_out=$(_sync)
+_assert_contains "cache lifecycle: a removed agent out of sight keeps the cache current" \
+  "current" "$agent_unseen_out"
 
 # --- fingerprint relations ----------------------------------------------------
 _gstack_register_reset_source_cache
@@ -387,6 +396,9 @@ _assert_eq "source scan: emits stripped skill dirs" \
 
 # --- fingerprint/cache rewrite determinism ------------------------------------
 # The link-name hoist must not move these bytes: same tree, same cache file.
+# The one from above still names the agent that it registered.
+rm -f "$cache_file"
+_sync >/dev/null
 _fp_before=$(_gstack_register_target_fingerprint "$gstack_dir")
 _src_before=$(_gstack_register_source_fingerprint "$gstack_dir")
 cp "$cache_file" "$work/cache-golden"

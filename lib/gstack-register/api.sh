@@ -28,16 +28,17 @@ _GSTACK_REGISTER_LIB_DIR="${_GSTACK_REGISTER_LIB_DIR:-$(_gstack_register_module_
 . "$_GSTACK_REGISTER_LIB_DIR/cache.sh"
 
 gstack_register_sync() {
-  local gstack_dir stamp
+  local gstack_dir stamp agent
   gstack_dir=$(gstack_register_source_dir) || return 1
 
   [[ -d "$gstack_dir" ]] || return 0
   _gstack_register_validate_runtime_paths || return 1
   # Fail closed on an unusable override before any agent handling: without
-  # this, sync reads the override as "opencode absent" and uninstalls.
+  # this, sync reads the override as "opencode absent" and skips it silently.
   # Uninstall is intentionally unchecked — it never consults the override.
   _gstack_register_check_opencode_override || return 1
   _gstack_register_validate_claude_choice || return 1
+  _gstack_register_check_gone_agents
   stamp=$(gstack_register_migration_stamp) || return 1
   [[ -f "$gstack_dir/SKILL.md" ]] || {
     _gstack_register_warn \
@@ -58,40 +59,18 @@ gstack_register_sync() {
 
   # Generated skills rewrite legacy Claude runtime paths to the checkout, so no
   # agent needs a global ~/.claude/skills/gstack compatibility root.
-  if _gstack_register_has_agent claude; then
-    _gstack_register_claude "$gstack_dir" || return 1
-  else
-    _gstack_register_unregister_claude "$gstack_dir" || return 1
-    # An empty directory would still look like an installed Claude.
-    [[ "${GSTACK_REGISTER_CLAUDE:-yes}" != no ]] ||
-      rmdir "$(_gstack_register_claude_skills_dir)" 2>/dev/null || true
-  fi
-  if _gstack_register_has_agent codex; then
-    _gstack_register_codex "$gstack_dir" || return 1
-  else
-    _gstack_register_unregister_codex "$gstack_dir" || return 1
-  fi
-  if _gstack_register_has_agent muse; then
-    _gstack_register_muse "$gstack_dir" || return 1
-  else
-    _gstack_register_unregister_muse "$gstack_dir" || return 1
-  fi
-  if _gstack_register_has_agent opencode; then
-    _gstack_register_opencode "$gstack_dir" || return 1
-  else
-    _gstack_register_unregister_opencode || return 1
-  fi
-  if _gstack_register_has_agent grok; then
-    _gstack_register_grok "$gstack_dir" || return 1
-  else
-    _gstack_register_unregister_grok "$gstack_dir" || return 1
-  fi
-
-  if _gstack_register_has_agent pi; then
-    _gstack_register_pi "$gstack_dir" || return 1
-  else
-    _gstack_register_unregister_pi || return 1
-  fi
+  for agent in claude codex muse opencode grok pi; do
+    _gstack_register_agent_action "$agent"
+    case "$REPLY" in
+      register) "_gstack_register_$agent" "$gstack_dir" || return 1 ;;
+      remove)
+        "_gstack_register_unregister_$agent" "$gstack_dir" || return 1
+        # An empty directory would still look like an installed Claude.
+        [[ "$agent" != claude || "${GSTACK_REGISTER_CLAUDE:-yes}" != no ]] ||
+          rmdir "$(_gstack_register_claude_skills_dir)" 2>/dev/null || true
+        ;;
+    esac
+  done
 
   # The cache is an optimization. A failed cache write must not turn a correct
   # registration into a failed installation; the next sync simply recomputes.
