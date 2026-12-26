@@ -149,6 +149,12 @@ case "${2:-}" in
     done
     [ -n "$src" ] && [ -d "$src" ] || exit 1
     name=$(basename "$src")
+    printf 'mock note about %s\n' "$name" >&2
+    printf 'mock result for %s\n' "$name"
+    if [ "$name" = "${GSTACK_MUSE_FAIL:-}" ]; then
+      printf 'mock install error\n' >&2
+      exit "${GSTACK_MUSE_FAIL_STATUS:-3}"
+    fi
     mkdir -p "$skills_dir/$name"
     cp -r "$src/." "$skills_dir/$name/"
     ;;
@@ -514,6 +520,46 @@ _assert_contains "gstack: changed Muse skill forces reinstall" \
 _assert_eq "gstack: changed Muse skill is restored" \
   "$(cat "$_gstack_home/.local/share/gstack-register/skills/gstack-qa/SKILL.md")" \
   "$(cat "$_gstack_home/.config/muse/skills/gstack-qa/SKILL.md")"
+
+# Muse's notes appear only for an install that failed, and the failure of one
+# skill neither hides the reason nor keeps the others from being installed.
+_gstack_muse_skills=$_gstack_home/.config/muse/skills
+_gstack_muse_failed_log=$(_tmpdir)/muse-failed.log
+rm -rf "${_gstack_muse_skills:?}"/gstack-*
+if GSTACK_MUSE_FAIL=gstack-qa gstack_register_sync >"$_gstack_muse_failed_log" 2>&1; then
+  _fail "gstack: failed Muse install fails the sync"
+else
+  _pass "gstack: failed Muse install fails the sync"
+fi
+_assert_eq "gstack: only the failed Muse install shows its output" \
+  "mock note about gstack-qa
+mock result for gstack-qa
+mock install error
+gstack-register: Muse could not install $_gstack_home/.local/share/gstack-register/skills/gstack-qa (exit 3)" \
+  "$(grep -E 'mock|could not' "$_gstack_muse_failed_log")"
+# gstack-review comes after gstack-qa.
+_assert_file_exists "gstack: failed Muse install does not stop the later ones" \
+  "$_gstack_muse_skills/gstack-review/SKILL.md"
+# An install that Muse calls successful without installing the skill keeps the
+# exit status it always had, but not silently.
+_gstack_muse_empty_log=$(_tmpdir)/muse-empty.log
+if GSTACK_MUSE_FAIL=gstack-qa GSTACK_MUSE_FAIL_STATUS=0 \
+  gstack_register_sync >"$_gstack_muse_empty_log" 2>&1; then
+  _pass "gstack: Muse install without a result keeps the sync going"
+else
+  _fail "gstack: Muse install without a result keeps the sync going"
+fi
+_assert_contains "gstack: Muse install without a result shows what Muse said" \
+  "mock install error" "$(cat "$_gstack_muse_empty_log")"
+_assert_contains "gstack: Muse install without a result is named" \
+  "warning: Muse did not install" "$(cat "$_gstack_muse_empty_log")"
+_gstack_muse_ok_log=$(_tmpdir)/muse-ok.log
+rm -f "$_gstack_home/.cache/gstack-register/registration-v1"
+gstack_register_sync >"$_gstack_muse_ok_log" 2>&1 || _fail "gstack: sync repairs the failed Muse install"
+_assert_file_exists "gstack: sync repairs the failed Muse install" \
+  "$_gstack_muse_skills/gstack-qa/SKILL.md"
+_assert_not_contains "gstack: a Muse install that worked is quiet" \
+  "mock " "$(cat "$_gstack_muse_ok_log")"
 
 : >"$_gstack_muse_log"
 rm -f "$_gstack_home/.config/muse/skills/gstack-qa/.gstack-register-managed"
