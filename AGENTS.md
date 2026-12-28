@@ -34,6 +34,13 @@ Ownership and XDG rules are in [docs/design.md](docs/design.md).
 - Do not invoke Bun, Playwright, gstack `setup`, or gstack uninstall.
 - Path overrides must be absolute. Relative XDG roots fall back to
   HOME locations rather than depending on the working directory.
+- Each `*-test` file loads `test/lib/clean-env.sh` as its first command. It
+  starts the suite once more with listed variables only, a `HOME` below which
+  nothing can exist, no live tmux or Herdr server and, on Linux, no way to
+  become root. The file comes from `test-start/` of cgraf78/actions by
+  `consumer-ci/sync.sh`; never edit the copy. A variable that the tests need
+  belongs into `test/lib/clean-env.conf`. CI refuses a changed copy and a suite
+  that does not load it first.
 - Tests use synthetic skill content and a temporary HOME. Do not read
   installed agent configuration or a live gstack checkout.
 
