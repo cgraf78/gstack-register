@@ -4,6 +4,9 @@
 #
 # shellcheck disable=SC1091,SC2030,SC2031
 
+# shellcheck source=lib/clean-env.sh
+. "$(dirname "$0")/lib/clean-env.sh" || exit 1
+
 set -u
 
 repo_root=$(CDPATH='' cd "${BASH_SOURCE[0]%/*}/.." && pwd -P) || exit 1
