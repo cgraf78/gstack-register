@@ -112,6 +112,7 @@ PATH="$_prov_agent_bin:$fixture_tools"
 export HOME PATH
 unset GSTACK_REGISTER_OPENCODE_COMMAND
 export GSTACK_MUSE_LOG=$_prov_muse_log
+export GSTACK_REGISTER_MUSE_FOLLOWS_HOME=1
 
 # shellcheck source=../lib/gstack-register/api.sh
 . "$REAL_HOME/lib/gstack-register/api.sh"

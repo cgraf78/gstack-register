@@ -16,7 +16,8 @@
 - `gstack-agents-test` covers Claude, Codex, Grok, Muse, Pi, generated
   content, Grok allowlist and rewrite, cache fast paths and races, stale
   cleanup, uninstall, and historical state migration;
-- `gstack-unseen-test` covers agents whose command a run cannot find: their
+- `gstack-unseen-test` covers a Muse that works in another home than `HOME`, and
+  agents whose command a run cannot find: their
   registrations stay for every agent, with and without a cache, until the caller
   names an agent as gone, and wrong names change nothing;
 - `gstack-provenance-test` covers the generated `SKILLS.md` provenance index
