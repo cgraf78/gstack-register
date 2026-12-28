@@ -249,11 +249,12 @@ _GSTACK_REGISTER_MUSE_ELSEWHERE=no
 # Set REPLY to the home directory that the system has for this account, whatever
 # HOME says. Fail when there is none to compare with.
 _gstack_register_account_home() {
-  # Without HOME, Bash asks the system.
+  # A Bash that starts without HOME asks the system. This one does not on macOS,
+  # where it goes on with the HOME that it started with.
   REPLY=$(
-    unset HOME
-    printf '%s' ~
-  )
+    unset HOME BASH_ENV
+    "$BASH" -c 'printf %s ~'
+  ) || return 1
   # `/` stands for none, and Android can give an app `/data`.
   [[ "$REPLY" == /* && "$REPLY" != / && "$REPLY" != /data && -d "$REPLY" ]]
 }
