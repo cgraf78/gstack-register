@@ -243,11 +243,47 @@ _gstack_register_validate_claude_choice() {
   return 1
 }
 
+# "yes" when the `muse` of this run works in another home than ours.
+_GSTACK_REGISTER_MUSE_ELSEWHERE=no
+
+# Set REPLY to the home directory that the system has for this account, whatever
+# HOME says. Fail when there is none to compare with.
+_gstack_register_account_home() {
+  # A Bash that starts without HOME asks the system. This one does not on macOS,
+  # where it goes on with the HOME that it started with.
+  REPLY=$(
+    unset HOME BASH_ENV
+    "$BASH" -c 'printf %s ~'
+  ) || return 1
+  # `/` stands for none, and Android can give an app `/data`.
+  [[ "$REPLY" == /* && "$REPLY" != / && "$REPLY" != /data && -d "$REPLY" ]]
+}
+
+# Find out whether `muse` works in HOME. Unlike the other agents, whose folders we
+# write ourselves, Muse installs its skills, and it takes the home directory from
+# the account. With another HOME, as in an experiment, it would change the skills
+# that the account's owner works with.
+#
+# A stand-in that does follow HOME says so with GSTACK_REGISTER_MUSE_FOLLOWS_HOME.
+_gstack_register_check_muse_home() {
+  _GSTACK_REGISTER_MUSE_ELSEWHERE=no
+  [[ "${GSTACK_REGISTER_MUSE_FOLLOWS_HOME:-}" != 1 ]] || return 0
+  command -v muse >/dev/null 2>&1 || return 0
+  _gstack_register_account_home || return 0
+  [[ ! "$REPLY" -ef "$HOME" ]] || return 0
+  _GSTACK_REGISTER_MUSE_ELSEWHERE=yes
+  _gstack_register_warn \
+    "gstack-register: warning: leaving Muse alone: it would use $REPLY, not HOME ($HOME)"
+}
+
 _gstack_register_has_agent() {
   case "$1" in
     claude) _gstack_register_wants_claude ;;
     codex) command -v codex >/dev/null 2>&1 ;;
-    muse) command -v muse >/dev/null 2>&1 ;;
+    muse)
+      [[ "$_GSTACK_REGISTER_MUSE_ELSEWHERE" == no ]] &&
+        command -v muse >/dev/null 2>&1
+      ;;
     opencode)
       command -v "${GSTACK_REGISTER_OPENCODE_COMMAND:-opencode}" >/dev/null 2>&1
       ;;

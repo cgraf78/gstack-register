@@ -72,6 +72,9 @@ whether to maintain the Claude-compatible target; the default is yes.
 
 An agent whose command cannot be found keeps its registrations. To remove them,
 name it: GSTACK_REGISTER_GONE="codex pi" gstack-register sync.
+
+Muse works in the home directory of the account. With another HOME it is left
+alone, unless GSTACK_REGISTER_MUSE_FOLLOWS_HOME=1 says that this one follows HOME.
 EOF
 }
 

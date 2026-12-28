@@ -106,7 +106,7 @@ warn and do not fail-open to the full set. Global exclusions still apply first.
 See [`examples/skills-grok-allow`](examples/skills-grok-allow) for a copyable
 template.
 
-Six integration overrides are supported:
+Seven integration overrides are supported:
 
 - `GSTACK_REGISTER_SOURCE_DIR` selects an existing gstack checkout;
 - `GSTACK_REGISTER_SKILL_EXCLUDE_FILE` selects a policy file;
@@ -114,7 +114,10 @@ Six integration overrides are supported:
 - `GSTACK_REGISTER_OPENCODE_COMMAND` selects an OpenCode-compatible executable;
 - `GSTACK_REGISTER_CLAUDE` says whether to maintain the Claude-compatible
   target: `yes` (the default), `no` to remove it, or `keep` to maintain it only
-  where it exists already; and
+  where it exists already;
+- `GSTACK_REGISTER_MUSE_FOLLOWS_HOME=1` says that the `muse` command keeps its
+  skills below `HOME` even where that is not the account's home directory, as a
+  stand-in for tests does; and
 - `GSTACK_REGISTER_GONE` names agents that were uninstalled, separated by
   spaces: `codex`, `grok`, `muse`, `opencode`, or `pi`. `sync` removes what it
   registered for them, unless their command is there after all. Another name
@@ -158,6 +161,10 @@ copies of the shared generated skills with `muse skills install --force` and
 removes stale ones with `muse skills uninstall`, then prunes any leftover
 managed directories. A copy is reinstalled only when the CLI no longer lists
 it or its `SKILL.md` differs from the generated tree.
+
+Muse finds its home directory through the account, not through `HOME`. When the
+two differ, `sync` and `uninstall` do not call it and say so, because it would
+change the skills in the account's home directory.
 
 The Claude-compatible target is maintained on every sync unless
 `GSTACK_REGISTER_CLAUDE` says otherwise: Claude Code can run without a `claude`

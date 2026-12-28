@@ -39,6 +39,7 @@ gstack_register_sync() {
   _gstack_register_check_opencode_override || return 1
   _gstack_register_validate_claude_choice || return 1
   _gstack_register_check_gone_agents
+  _gstack_register_check_muse_home
   stamp=$(gstack_register_migration_stamp) || return 1
   [[ -f "$gstack_dir/SKILL.md" ]] || {
     _gstack_register_warn \
@@ -86,6 +87,7 @@ gstack_register_uninstall() {
   _gstack_register_validate_runtime_paths || return 1
   stamp=$(gstack_register_migration_stamp) || return 1
   cache_file=$(_gstack_register_registration_cache_file) || return 1
+  _gstack_register_check_muse_home
 
   _gstack_register_reset_source_cache
   _gstack_register_unregister_claude "$gstack_dir" || rc=1

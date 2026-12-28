@@ -54,12 +54,15 @@ SH
   chmod +x "$agent_bin/$1"
 }
 
-# Run a sync in the fixture; GONE is what the caller says about agents.
-_sync() {
+# Run a command in the fixture; GONE is what the caller says about agents.
+_run() {
   env -i HOME="$home" PATH="$agent_bin:$fixture_tools" MUSE_LOG="$muse_log" \
+    GSTACK_REGISTER_MUSE_FOLLOWS_HOME="${MUSE_FOLLOWS_HOME-1}" \
     GSTACK_REGISTER_SOURCE_DIR="$gstack_dir" ${GONE+GSTACK_REGISTER_GONE="$GONE"} \
-    bash "$repo_root/bin/gstack-register" sync 2>&1
+    bash "$repo_root/bin/gstack-register" "$1" 2>&1
 }
+
+_sync() { _run sync; }
 
 _skills_dir() {
   case "$1" in
@@ -244,6 +247,53 @@ _assert_file_exists "gone: Pi out of sight keeps the folder that it shares with 
 rm -f "$home/.pi/agent/skills"
 mv "$work/all"/* "$agent_bin/"
 _sync >/dev/null
+
+# --- a muse that works in another home --------------------------------------
+# The real one looks the home directory up in the account. The account that runs
+# this may have none, as on Android or in a container.
+account_home=$(
+  . "$repo_root/lib/gstack-register/paths.sh"
+  _gstack_register_account_home && printf '%s' "$REPLY"
+)
+case "$account_home" in
+  '') printf 'SKIP: muse in another home (no home for this account)\n' ;;
+  *)
+    all=$(_all_skills)
+    rm -f "$cache_file"
+    printf 'Seen without muse.\n' >>"$gstack_dir/qa/SKILL.md"
+    : >"$muse_log"
+    for follows in '' 0 yes; do
+      out=$(MUSE_FOLLOWS_HOME=$follows _sync)
+      _assert_exit "muse elsewhere ('$follows'): the sync succeeds" 0 "$?"
+      _assert_contains "muse elsewhere ('$follows'): a warning names both homes" \
+        "it would use $account_home, not HOME ($home)" "$out"
+    done
+    _assert_contains "muse elsewhere: a second sync has nothing to do" \
+      "registration current" "$out"
+    out=$(GONE=muse MUSE_FOLLOWS_HOME='' _sync)
+    _assert_eq "muse elsewhere: no sync calls it" "" "$(cat "$muse_log")"
+    _assert_eq "muse elsewhere: called gone, HOME keeps none of its skills" \
+      "" "$(ls "$home/.config/muse/skills")"
+    _assert_contains "muse elsewhere: the other agents get the change" \
+      "Seen without muse." "$(cat "$home/.codex/skills/gstack-qa/SKILL.md")"
+    _sync >/dev/null
+    _assert_contains "muse is back: it gets the change" \
+      "Seen without muse." "$(cat "$home/.config/muse/skills/gstack-qa/SKILL.md")"
+
+    # An uninstall must not reach into the other home either.
+    cp -R "$home" "$work/uninstall-home"
+    : >"$muse_log"
+    out=$(
+      home=$work/uninstall-home
+      MUSE_FOLLOWS_HOME='' _run uninstall
+    )
+    _assert_exit "muse elsewhere: the uninstall succeeds" 0 "$?"
+    _assert_contains "muse elsewhere: the uninstall says so" "leaving Muse alone" "$out"
+    _assert_eq "muse elsewhere: the uninstall does not call it" "" "$(cat "$muse_log")"
+    _assert_eq "muse elsewhere: the uninstall cleans HOME" \
+      "" "$(ls "$work/uninstall-home/.config/muse/skills")"
+    ;;
+esac
 
 # --- names that cannot be right ---------------------------------------------
 all=$(_all_skills)
