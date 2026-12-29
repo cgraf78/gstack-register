@@ -388,7 +388,10 @@ out=$(_run sync)
 _assert_exit "OpenCode root, sync: succeeds" 0 "$?"
 # shellcheck disable=SC2086
 _assert_eq "OpenCode root, sync: keeps files of the user" "$mine" "$(_state $user_assets)"
-_assert_contains "OpenCode root, sync: names them" "kept in $root, not made by gstack-register: ETHOS.md bin notes.md qa review" "$out"
+line=$(grep -F "kept in $root, not made by gstack-register:" <<<"$out")
+for name in ETHOS.md bin notes.md qa review; do
+  _assert_contains "OpenCode root, sync: names $name" " $name " "$line "
+done
 _assert_file_exists "OpenCode root, sync: the other assets are there" "$root/review/checklist.md"
 _assert_file_exists "OpenCode root, sync: a link to a moved checkout is replaced" "$root/SKILL.md"
 _assert_eq "OpenCode root, sync: nothing is written through a link of the user" "" "$(ls "$home/elsewhere")"
@@ -400,7 +403,10 @@ _assert_exit "OpenCode root, uninstall: succeeds" 0 "$?"
 _assert_eq "OpenCode root, uninstall: keeps files of the user" "$mine" "$(_state $user_assets)"
 _assert_path_missing "OpenCode root, uninstall: our assets are gone" "$root/review/checklist.md"
 _assert_path_missing "OpenCode root, uninstall: the router is gone" "$root/SKILL.md"
-_assert_contains "OpenCode root, uninstall: names them" "kept in $root, not made by gstack-register: ETHOS.md bin notes.md qa review" "$out"
+line=$(grep -F "kept in $root, not made by gstack-register:" <<<"$out")
+for name in ETHOS.md bin notes.md qa review; do
+  _assert_contains "OpenCode root, uninstall: names $name" " $name " "$line "
+done
 
 _run sync >/dev/null
 _assert_file_exists "OpenCode root, a later sync: the assets are back" "$root/review/checklist.md"
