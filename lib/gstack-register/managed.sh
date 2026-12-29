@@ -155,6 +155,8 @@ _gstack_register_has_other_files() {
       SKILL.md | .gstack-register-managed | .dotfiles-managed-gstack | .DS_Store)
         [[ -f "$entry" && ! -L "$entry" ]] || return 0
         ;;
+      # An interrupted write. Elsewhere the user can have made such a file.
+      SKILL.md.tmp.??????) _gstack_register_points_to_generated_skills "$1" || return 0 ;;
       *) return 0 ;;
     esac
   done
@@ -174,27 +176,17 @@ _gstack_register_remove_skill_link() {
   fi
 }
 
-# Whether a sync registers skill NAME in SKILLS_DIR. Grok has an allowlist, and
-# OpenCode does not get every skill.
-_gstack_register_gets_skill() {
-  local gstack_dir="$1" skills_dir="$2" name="$3"
-  _gstack_register_codex_skill_name_exists "$gstack_dir" "$name" || return 1
-  if [[ "$skills_dir" == "$(_gstack_register_grok_skills_dir)" ]]; then
-    _gstack_register_grok_skill_allowed "$name"
-  elif [[ "$skills_dir" == "$(_gstack_register_opencode_skills_dir)" ]]; then
-    [[ -f "$(_gstack_register_opencode_generated_skills_dir)/$name/SKILL.md" ]]
-  fi
-}
-
 # Name what looks like gstack in SKILLS_DIR but stays, because nothing shows
 # that this provider made it or because the user has files in it. After a sync
 # (GSTACK_DIR given), the skills that the agent gets are left out: registering
 # them has already warned about a folder that is in their way.
 _gstack_register_name_kept() {
-  local skills_dir="$1" gstack_dir="${2:-}" dst base kept='' link_dest opencode_root
+  local skills_dir="$1" gstack_dir="${2:-}" dst base kept='' link_dest opencode_root opencode_generated grok_dir
   local -A mentions=()
   [[ -d "$skills_dir" ]] || return 0
   opencode_root=$(_gstack_register_opencode_skills_dir)/gstack || return 1
+  opencode_generated=$(_gstack_register_opencode_generated_skills_dir) || return 1
+  grok_dir=$(_gstack_register_grok_skills_dir) || return 1
   while IFS= read -r dst; do
     dst=${dst%/SKILL.md}
     dst=${dst##*/}
@@ -211,8 +203,13 @@ _gstack_register_name_kept() {
       { [[ -n "$gstack_dir" ]] || _gstack_register_opencode_root_is_managed "$opencode_root"; }; then
       continue
     fi
-    if [[ -n "$gstack_dir" ]]; then
-      _gstack_register_gets_skill "$gstack_dir" "$skills_dir" "$base" && continue
+    if [[ -n "$gstack_dir" ]] && _gstack_register_codex_skill_name_exists "$gstack_dir" "$base"; then
+      # Grok has an allowlist, and OpenCode does not get every skill.
+      case "$skills_dir" in
+        "$grok_dir") _gstack_register_grok_skill_allowed "$base" && continue ;;
+        "${opencode_root%/*}") [[ -f "$opencode_generated/$base/SKILL.md" ]] && continue ;;
+        *) continue ;;
+      esac
     fi
     if [[ -L "$dst" ]]; then
       link_dest=$(readlink "$dst" 2>/dev/null || true)

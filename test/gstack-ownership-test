@@ -296,8 +296,12 @@ _skills_dir muse
 : >"$dir/gstack-qa/.DS_Store"
 _run sync >/dev/null
 _assert_contains "a damaged generated skill: is written again" "name: gstack-qa" "$(cat "$generated/gstack-qa/SKILL.md")"
+mkdir "$generated/gstack-gone"
+: >"$generated/gstack-gone/.gstack-register-managed"
+: >"$generated/gstack-gone/SKILL.md.tmp.a1B2c3"
 printf 'Newer text.\n' >>"$gstack_dir/qa/SKILL.md"
 _run sync >/dev/null
+_assert_path_missing "an interrupted write in our own tree: is removed" "$generated/gstack-gone"
 _assert_contains "a file manager's file in a Muse skill: it is updated" "Newer text." "$(cat "$dir/gstack-qa/SKILL.md")"
 
 # A folder name with a line break must not end the run before the other agents.
@@ -326,6 +330,7 @@ for last; do :; done
 case "\$last" in
   */.claude/skills/gstack-qa) "$(command -v ln)" -s "$generated/skills/gstack-qa" "\$last" ;;
   */opencode/skills/gstack-qa) "$(command -v ln)" -s "$generated/opencode-skills/gstack-qa" "\$last" ;;
+  */opencode/skills/gstack/bin) [ -L "\$last" ] || "$(command -v ln)" -s "$gstack_dir/bin" "\$last" ;;
 esac
 [ "$command" = rm ] || "$real" "\$@"
 SH
@@ -335,6 +340,7 @@ SH
   _assert_exit "another sync beside $command: succeeds" 0 "$?"
   command -p rm "$agent_bin/$command"
   _assert_not_contains "another sync beside $command: its link is no file of the user" "files of yours" "$out"
+  _assert_path_missing "another sync beside $command: no link inside the checkout" "$gstack_dir/bin/bin"
   for tree in skills opencode-skills; do
     _assert_path_missing "another sync beside $command: no link inside $tree/gstack-qa" \
       "$generated/$tree/gstack-qa/gstack-qa"
@@ -377,11 +383,13 @@ ln -s "$home/elsewhere" "$root/qa"
 rm "$root/ETHOS.md"
 ln -s "$home/elsewhere/gone" "$root/ETHOS.md"
 mkdir -p "$gstack_dir/qa/templates"
+# Leads nowhere, and is no asset, although it ends like its place.
+ln -s "$home/usb/review/later.md" "$root/review/later.md"
 # One of ours, whose checkout has moved.
 rm "$root/SKILL.md"
 ln -s "$home/old-checkout/SKILL.md" "$root/SKILL.md"
 dir=$root
-user_assets='ETHOS.md bin notes.md qa review/drafts review/mine.md'
+user_assets='ETHOS.md bin notes.md qa review/drafts review/later.md review/mine.md'
 # shellcheck disable=SC2086 # list of names
 mine=$(_state $user_assets)
 out=$(_run sync)
@@ -410,6 +418,26 @@ done
 
 _run sync >/dev/null
 _assert_file_exists "OpenCode root, a later sync: the assets are back" "$root/review/checklist.md"
+
+# Another checkout and another data folder: the links follow, although the old
+# ones are still there.
+home="$work/opencode-moved"
+mkdir "$home"
+cp -R "$work/garrytan/gstack" "$work/first"
+cp -R "$work/garrytan/gstack" "$work/second"
+_skills_dir opencode
+root="$dir/gstack"
+_run sync "GSTACK_REGISTER_SOURCE_DIR=$work/first" >/dev/null
+_assert_eq "OpenCode root, moved: setup: it uses the first checkout" "$work/first/bin" "$(readlink "$root/bin")"
+rm "$home/.cache/gstack-register/registration-v1"
+out=$(_run sync "GSTACK_REGISTER_SOURCE_DIR=$work/second" "XDG_DATA_HOME=$home/data")
+_assert_exit "OpenCode root, moved: succeeds" 0 "$?"
+_assert_eq "OpenCode root, moved: an asset follows" "$work/second/bin" "$(readlink "$root/bin")"
+_assert_eq "OpenCode root, moved: an asset in a folder follows" "$work/second/review/checklist.md" \
+  "$(readlink "$root/review/checklist.md")"
+_assert_eq "OpenCode root, moved: the router follows" "$home/data/gstack-register/opencode-skills/gstack/SKILL.md" \
+  "$(readlink "$root/SKILL.md")"
+_assert_not_contains "OpenCode root, moved: nothing of ours is called the user's" "kept in $root," "$out"
 
 # In a folder that OpenCode shares with Claude, the root is still ours.
 home="$work/opencode-shared"

@@ -266,19 +266,35 @@ _gstack_register_link_opencode_runtime_asset() {
     return 0
   fi
   mkdir -p "$(dirname "$dst")" || return 1
-  ln -s "$source" "$dst"
+  # -n: another sync may have made the link in the meantime.
+  ln -sfn "$source" "$dst"
 }
 
 # Whether the entry REL of a runtime root is a link that this provider made. It
-# ends like REL, and leads to a checkout, to a generated tree, or to nothing
-# after the checkout has moved.
+# ends like REL and leads to a generated OpenCode tree or to a checkout, also to
+# those of an earlier configuration. One that leads nowhere has to be an asset
+# by name.
 _gstack_register_opencode_asset_is_managed() {
-  local root="$1" rel="$2" link_dest
+  local root="$1" rel="$2" link_dest base
   [ -L "$root/$rel" ] || return 1
   link_dest=$(readlink "$root/$rel" 2>/dev/null) || return 1
-  [ "${link_dest%"/$rel"}" != "$link_dest" ] || return 1
-  [ ! -e "$root/$rel" ] || _gstack_register_points_to_gstack "$link_dest" ||
-    _gstack_register_points_to_generated_skills "$link_dest"
+  base=${link_dest%"/$rel"}
+  [ "$base" != "$link_dest" ] || return 1
+  case "$rel:$base" in
+    SKILL.md:*/gstack-register/opencode-skills/gstack | \
+      gstack-upgrade/SKILL.md:*/gstack-register/opencode-skills) return 0 ;;
+  esac
+  _gstack_register_points_to_gstack "$link_dest" ||
+    _gstack_register_points_to_generated_skills "$link_dest" && return 0
+  if [ -e "$root/$rel" ]; then
+    [ "$rel" != SKILL.md ] && [ -f "$base/SKILL.md" ] &&
+      [ "$(_gstack_register_skill_name "$base")" = gstack ]
+    return
+  fi
+  case "$rel" in
+    SKILL.md | gstack-upgrade/SKILL.md) return 0 ;;
+  esac
+  _gstack_register_each_opencode_runtime_source_candidate "$base" | cut -f 2 | grep -qxF -- "$rel"
 }
 
 # Remove the assets from a runtime root of ours. They are all links, in the root
