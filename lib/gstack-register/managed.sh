@@ -205,9 +205,13 @@ _gstack_register_name_kept() {
   for dst in "$skills_dir"/*; do
     [[ -e "$dst" || -L "$dst" ]] || continue
     base=${dst##*/}
+    # OpenCode's runtime root, which is also in the folder of another agent when
+    # one links to the other, is ours or has its own warning.
+    if [[ "$dst" -ef "$opencode_root" ]] &&
+      { [[ -n "$gstack_dir" ]] || _gstack_register_opencode_root_is_managed "$opencode_root"; }; then
+      continue
+    fi
     if [[ -n "$gstack_dir" ]]; then
-      # OpenCode's runtime root is one of our names, and has its own warning.
-      [[ "$dst" -ef "$opencode_root" ]] && continue
       _gstack_register_gets_skill "$gstack_dir" "$skills_dir" "$base" && continue
     fi
     if [[ -L "$dst" ]]; then

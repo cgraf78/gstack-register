@@ -405,6 +405,19 @@ _assert_contains "OpenCode root, uninstall: names them" "kept in $root, not made
 _run sync >/dev/null
 _assert_file_exists "OpenCode root, a later sync: the assets are back" "$root/review/checklist.md"
 
+# In a folder that OpenCode shares with Claude, the root is still ours.
+home="$work/opencode-shared"
+mkdir -p "$home/.claude/skills" "$home/.config/opencode"
+ln -s "$home/.claude/skills" "$home/.config/opencode/skills"
+_skill "$home/.claude/skills/other" other
+for command in sync uninstall; do
+  out=$(_run "$command")
+  _assert_exit "OpenCode shares Claude's folder, $command: succeeds" 0 "$?"
+  _assert_not_contains "OpenCode shares Claude's folder, $command: nothing of ours is called the user's" \
+    "not made by" "$out"
+done
+_assert_eq "OpenCode shares Claude's folder: only the user's skill is left" other "$(ls "$home/.claude/skills")"
+
 # A link of the user in the place of the root is not followed.
 home="$work/opencode-linked-root"
 _skills_dir opencode
