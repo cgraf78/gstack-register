@@ -26,9 +26,12 @@ Ownership and XDG rules are in [docs/design.md](docs/design.md).
 ## Invariants
 
 - Ownership before deletion: a path is removable only when its link
-  target, directory marker, or generated body proves
-  gstack-register—or its exact dotfiles predecessor—created it.
-- Unmanaged same-named skills warn and stay untouched.
+  target, directory marker, or generated body, together with its name,
+  proves gstack-register—or its exact dotfiles predecessor—created it. A
+  link into the checkout or text about gstack proves nothing.
+- A directory of ours in which the user keeps files stays whole.
+- Unmanaged same-named skills warn and stay untouched; whatever else looks
+  like gstack and stays is named.
 - A missing source checkout is a successful no-op. An existing
   checkout without root `SKILL.md` fails.
 - Do not invoke Bun, Playwright, gstack `setup`, or gstack uninstall.

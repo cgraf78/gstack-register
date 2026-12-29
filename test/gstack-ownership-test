@@ -1,0 +1,470 @@
+#!/usr/bin/env bash
+# What a sync, an agent that is gone, and an uninstall remove from the skills
+# folder of every agent, and what of the user's they keep and name.
+#
+# shellcheck disable=SC1091
+
+# shellcheck source=lib/clean-env.sh
+. "$(dirname "$0")/lib/clean-env.sh" || exit 1
+
+set -u
+
+repo_root=$(CDPATH='' cd "${BASH_SOURCE[0]%/*}/.." && pwd -P) || exit 1
+# shellcheck source=lib/test.sh
+. "$repo_root/test/lib/test.sh"
+
+work=$(_tmpdir)
+gstack_dir="$work/garrytan/gstack"
+agent_bin=$(_mock_bin)
+fixture_tools=$(_fixture_tools) || exit 1
+mkdir -p "$gstack_dir/qa" "$gstack_dir/bin" "$gstack_dir/review"
+printf -- '---\nname: gstack\ndescription: Root.\n---\n' >"$gstack_dir/SKILL.md"
+printf -- '---\nname: qa\ndescription: Checks.\n---\n' >"$gstack_dir/qa/SKILL.md"
+printf 'list\n' >"$gstack_dir/review/checklist.md"
+
+for agent in codex opencode grok pi; do
+  printf '#!/usr/bin/env bash\nexit 0\n' >"$agent_bin/$agent"
+done
+# Android has no /usr/bin/env, and this one runs in a clean environment.
+printf '#!%s\n' "$fixture_tools/bash" >"$agent_bin/muse"
+cat >>"$agent_bin/muse" <<'SH'
+# Like the real one, it lists what has a SKILL.md, and replaces or removes a
+# folder with everything in it.
+skills_dir="$HOME/.config/muse/skills"
+case "$1 ${2:-}" in
+  'skills list')
+    for skill in "$skills_dir"/*/; do
+      [ -f "$skill/SKILL.md" ] || continue
+      skill=${skill%/}
+      printf '%s user\n' "${skill##*/}"
+    done
+    ;;
+  'skills install')
+    src=$4 dst=$skills_dir/${4##*/}
+    rm -rf "$dst"
+    mkdir -p "$dst"
+    cp "$src/SKILL.md" "$src/.gstack-register-managed" "$dst/"
+    ;;
+  'skills uninstall') rm -rf "$skills_dir/${3:?}" ;;
+esac
+SH
+chmod +x "$agent_bin"/*
+
+# _run COMMAND [NAME=VALUE...]: run gstack-register in the fixture's HOME.
+_run() {
+  local command=$1
+  shift
+  env -i HOME="$home" PATH="$agent_bin:$fixture_tools" GSTACK_REGISTER_MUSE_FOLLOWS_HOME=1 \
+    GSTACK_REGISTER_SOURCE_DIR="$gstack_dir" "$@" bash "$repo_root/bin/gstack-register" "$command" 2>&1
+}
+
+# Set DIR to the skills folder of agent $1.
+_skills_dir() {
+  case "$1" in
+    claude | codex | grok) dir="$home/.$1/skills" ;;
+    pi) dir="$home/.pi/agent/skills" ;;
+    *) dir="$home/.config/$1/skills" ;;
+  esac
+}
+
+# Print everything below the given entries of DIR, with link targets and checksums.
+_state() {
+  local name entry
+  for name in "$@"; do
+    while IFS= read -r entry; do
+      if [[ -L "$dir/$entry" ]]; then
+        printf '%s -> %s\n' "$entry" "$(readlink "$dir/$entry")"
+      elif [[ -f "$dir/$entry" ]]; then
+        printf '%s %s\n' "$entry" "$(cksum <"$dir/$entry")"
+      else
+        printf '%s/\n' "$entry"
+      fi
+    done < <(cd "$dir" && find "$name" 2>/dev/null | sort)
+  done
+}
+
+# _skill DIR NAME [LINE]: a skill of the user.
+_skill() {
+  mkdir -p "$1"
+  printf -- '---\nname: %s\ndescription: Mine.\n---\n%s\n' "$2" "${3:-}" >"$1/SKILL.md"
+}
+
+# What a user can have in DIR that looks like ours. KEPT names all of it.
+_add_user_skills() {
+  kept='mentions template connect linked mixed renamed edited gstack-mine gstack-draft gstack-notes gstack-hidden SKILLS.md skills'
+  _skill "$dir/mentions" mentions "Compare with ~/.local/share/garrytan/gstack/qa."
+  _skill "$dir/template" template $'<!-- AUTO-GENERATED from SKILL.md.tmpl -->\nRun ~/.claude/skills/gstack/bin/tool.'
+  ln -s "$generated/gstack-qa" "$dir/connect"
+  ln -s "$gstack_dir/qa" "$dir/linked"
+  ln -s "$generated/SKILLS.md" "$dir/SKILLS.md"
+  ln -s "$generated" "$dir/skills"
+  mkdir "$dir/mixed"
+  ln -s "$gstack_dir/qa/SKILL.md" "$dir/mixed/SKILL.md"
+  printf 'mine\n' >"$dir/mixed/notes.md"
+  # Copies of a skill of ours, with our marker and source line in them.
+  cp -R "$generated/gstack-qa" "$dir/renamed"
+  cp -R "$generated/gstack-qa" "$dir/gstack-mine"
+  cp -R "$generated/gstack-qa" "$dir/edited"
+  sed 's/^name: .*/name: edited/' "$generated/gstack-qa/SKILL.md" >"$dir/edited/SKILL.md"
+  cp -R "$generated/gstack-qa" "$dir/gstack-draft"
+  printf 'A skill that has no name yet.\n' >"$dir/gstack-draft/SKILL.md"
+  # Folders that we made, with a file of the user in them.
+  _skill "$dir/gstack-notes" gstack-notes
+  : >"$dir/gstack-notes/.gstack-register-managed"
+  printf 'mine\n' >"$dir/gstack-notes/notes.md"
+  _skill "$dir/gstack-hidden" gstack-hidden
+  : >"$dir/gstack-hidden/.gstack-register-managed"
+  printf 'mine\n' >"$dir/gstack-hidden/.draft"
+  # OpenCode's runtime root has this name, so it is tested on its own.
+  [[ "$1" == opencode ]] || {
+    kept+=' gstack'
+    ln -s "$gstack_dir" "$dir/gstack"
+  }
+  # Not gstack in any way, so nothing has to be said about it.
+  _skill "$dir/other" other
+}
+
+# What an older sync left in DIR. OLD names all of it.
+_add_old_skills() {
+  old='gstack-gone'
+  ln -s "$generated/gstack-gone" "$dir/gstack-gone"
+  [[ "$1" != pi ]] || return 0 # only links were ever put there
+  old+=' gstack-old gstack-older gstack-husk'
+  _skill "$dir/gstack-old" gstack-old
+  : >"$dir/gstack-old/.gstack-register-managed"
+  _skill "$dir/gstack-older" gstack-older \
+    "<!-- dotfiles-managed-source: $gstack_dir/older/SKILL.md -->"
+  # An interrupted write, and what a file manager leaves.
+  mkdir "$dir/gstack-husk"
+  : >"$dir/gstack-husk/.gstack-register-managed"
+  : >"$dir/gstack-husk/.DS_Store"
+}
+
+# _check TEXT: the last run kept and named what is the user's, and removed what
+# was ours.
+_check() {
+  local name line
+  _assert_eq "$1: succeeds" 0 "$rc"
+  # shellcheck disable=SC2086 # lists of names
+  _assert_eq "$1: keeps what the user has" "$mine" "$(_state $kept other)"
+  # shellcheck disable=SC2086
+  _assert_eq "$1: removes what was ours" "" "$(_state $old)"
+  line=$(grep -F "kept in $dir," <<<"$out")
+  for name in $kept; do
+    _assert_contains "$1: names $name" " $name " "$line "
+  done
+  _assert_not_contains "$1: does not name an unrelated skill" " other " "$line "
+}
+
+for agent in claude codex muse opencode grok pi; do
+  for how in sync gone uninstall; do
+    home="$work/$agent-$how"
+    generated="$home/.local/share/gstack-register/skills"
+    mkdir "$home"
+    _run sync >/dev/null
+    _skills_dir "$agent"
+    _assert_file_exists "$agent, $how: setup: it has its skill" "$dir/gstack-qa/SKILL.md"
+    _add_user_skills "$agent"
+    _add_old_skills "$agent"
+    # shellcheck disable=SC2086
+    mine=$(_state $kept other)
+    case "$how" in
+      sync)
+        out=$(_run sync)
+        rc=$?
+        _assert_file_exists "$agent, sync: the current skill stays" "$dir/gstack-qa/SKILL.md"
+        ;;
+      gone)
+        old+=' gstack-qa'
+        gone=("GSTACK_REGISTER_GONE=$agent")
+        [[ "$agent" != claude ]] || gone=(GSTACK_REGISTER_CLAUDE=no)
+        [[ "$agent" == claude ]] || mv "$agent_bin/$agent" "$work/hidden"
+        out=$(_run sync "${gone[@]}")
+        rc=$?
+        [[ "$agent" == claude ]] || mv "$work/hidden" "$agent_bin/$agent"
+        ;;
+      uninstall)
+        old+=' gstack-qa'
+        out=$(_run uninstall)
+        rc=$?
+        ;;
+    esac
+    _check "$agent, $how"
+    if [[ "$how" == sync ]]; then
+      _assert_eq "$agent, sync: the next one has nothing to do or say" \
+        "gstack skill registration current" "$(_run sync)"
+    fi
+  done
+done
+
+# --- files of the user in the way of a current skill --------------------------
+home="$work/collisions"
+generated="$home/.local/share/gstack-register/skills"
+mkdir "$home"
+_run sync >/dev/null
+for agent in claude codex muse opencode pi; do
+  _skills_dir "$agent"
+  rm -r "${dir:?}/gstack-qa"
+  # Ours, from a time when copies were registered, and with a file added.
+  _skill "$dir/gstack-qa" gstack-qa
+  : >"$dir/gstack-qa/.gstack-register-managed"
+  printf 'mine\n' >"$dir/gstack-qa/notes.md"
+done
+for command in sync uninstall; do
+  before=$(for agent in claude codex muse opencode pi; do
+    _skills_dir "$agent"
+    _state gstack-qa
+  done)
+  out=$(_run "$command")
+  _assert_exit "files in a current skill, $command: succeeds" 0 "$?"
+  _assert_eq "files in a current skill, $command: every folder stays" "$before" \
+    "$(for agent in claude codex muse opencode pi; do
+      _skills_dir "$agent"
+      _state gstack-qa
+    done)"
+  for agent in claude codex muse opencode pi; do
+    _skills_dir "$agent"
+    _assert_contains "files in a current skill, $command: $agent's folder is named" "$dir" "$out"
+  done
+done
+
+# Grok's skills are files of ours, which the user can replace by a link.
+_skills_dir grok
+_skill "$home/elsewhere" gstack-qa
+_run sync >/dev/null
+rm "$dir/gstack-qa/SKILL.md"
+ln -s "$home/elsewhere/SKILL.md" "$dir/gstack-qa/SKILL.md"
+for command in sync uninstall; do
+  _run "$command" >/dev/null
+  _assert_exit "Grok, a link as SKILL.md, $command: succeeds" 0 "$?"
+  _assert_eq "Grok, a link as SKILL.md, $command: it stays" "$home/elsewhere/SKILL.md" \
+    "$(readlink "$dir/gstack-qa/SKILL.md")"
+done
+
+# A link as marker keeps its target from being emptied.
+home="$work/marker-link"
+_skills_dir grok
+mkdir -p "$home/elsewhere"
+_run sync >/dev/null
+printf 'mine\n' >"$home/elsewhere/notes"
+ln -sf "$home/elsewhere/notes" "$dir/gstack-qa/.gstack-register-managed"
+printf 'New text.\n' >>"$gstack_dir/qa/SKILL.md"
+for command in sync uninstall; do
+  _run "$command" >/dev/null
+  _assert_file_content "Grok, a link as marker, $command: its target stays" mine "$home/elsewhere/notes"
+done
+
+# Skills that an agent does not get are named like any other.
+home="$work/not-registered"
+mkdir -p "$home/.config/gstack-register" "$gstack_dir/codex"
+_run sync >/dev/null
+_skills_dir grok
+printf 'mine\n' >"$dir/gstack-qa/notes.md"
+printf 'gstack-review\n' >"$home/.config/gstack-register/skills-grok-allow"
+printf -- '---\nname: codex\n---\n' >"$gstack_dir/codex/SKILL.md"
+_skills_dir opencode
+_skill "$dir/gstack-codex" gstack-codex
+out=$(_run sync)
+_assert_contains "a skill that OpenCode does not get: the user's is named" "kept in $dir," "$out"
+_assert_contains "a skill that OpenCode does not get: by its name" " gstack-codex" "$(grep -F "kept in $dir," <<<"$out")"
+_skills_dir grok
+_assert_contains "a skill that Grok may not have: the user's files are named" " gstack-qa" "$(grep -F "kept in $dir," <<<"$out")"
+_assert_file_exists "a skill that Grok may not have: they stay" "$dir/gstack-qa/notes.md"
+rm -r "$gstack_dir/codex"
+
+# A folder that stayed is no reason to register everything again.
+home="$work/claude-keep"
+mkdir "$home"
+_run sync >/dev/null
+_skills_dir claude
+_skill "$dir/gstack-notes" gstack-notes
+: >"$dir/gstack-notes/.gstack-register-managed"
+printf 'mine\n' >"$dir/gstack-notes/notes.md"
+for choice in no keep; do
+  _run sync "GSTACK_REGISTER_CLAUDE=$choice" >/dev/null
+  _assert_exit "Claude's skills are not wanted, $choice: succeeds" 0 "$?"
+  _assert_eq "Claude's skills are not wanted, $choice: only the user's folder is there" gstack-notes "$(ls "$dir")"
+done
+
+# Our own copies are repaired, whatever happened to them.
+home="$work/repair"
+generated="$home/.local/share/gstack-register/skills"
+mkdir "$home"
+_run sync >/dev/null
+printf -- '---\nname: wrong\n---\n' >"$generated/gstack-qa/SKILL.md"
+_skills_dir muse
+: >"$dir/gstack-qa/.DS_Store"
+_run sync >/dev/null
+_assert_contains "a damaged generated skill: is written again" "name: gstack-qa" "$(cat "$generated/gstack-qa/SKILL.md")"
+mkdir "$generated/gstack-gone"
+: >"$generated/gstack-gone/.gstack-register-managed"
+: >"$generated/gstack-gone/SKILL.md.tmp.a1B2c3"
+printf 'Newer text.\n' >>"$gstack_dir/qa/SKILL.md"
+_run sync >/dev/null
+_assert_path_missing "an interrupted write in our own tree: is removed" "$generated/gstack-gone"
+_assert_contains "a file manager's file in a Muse skill: it is updated" "Newer text." "$(cat "$dir/gstack-qa/SKILL.md")"
+
+# A folder name with a line break must not end the run before the other agents.
+home="$work/line-break"
+_skills_dir claude
+_skill "$dir/broken"$'\n' broken "See ~/.local/share/garrytan/gstack/qa."
+for command in sync uninstall; do
+  _run "$command" >/dev/null
+  _assert_exit "a line break in a folder name, $command: succeeds" 0 "$?"
+  _assert_file_exists "a line break in a folder name, $command: it stays" "$dir/broken"$'\n/SKILL.md'
+done
+_assert_eq "a line break in a folder name: the last agent is served" "" "$(ls "$home/.pi/agent/skills")"
+
+# Another sync can make a link right after we removed it, or right before we
+# make it. Neither is a folder of the user, nor a place to put a link into.
+for command in rm ln; do
+  home="$work/race-$command"
+  generated="$home/.local/share/gstack-register"
+  mkdir "$home"
+  _run sync >/dev/null
+  real=$(command -v "$command")
+  printf '#!%s\n' "$fixture_tools/bash" >"$agent_bin/$command"
+  cat >>"$agent_bin/$command" <<SH
+for last; do :; done
+[ "$command" = ln ] || "$real" "\$@" || exit
+case "\$last" in
+  */.claude/skills/gstack-qa) "$(command -v ln)" -s "$generated/skills/gstack-qa" "\$last" ;;
+  */opencode/skills/gstack-qa) "$(command -v ln)" -s "$generated/opencode-skills/gstack-qa" "\$last" ;;
+  */opencode/skills/gstack/bin) [ -L "\$last" ] || "$(command -v ln)" -s "$gstack_dir/bin" "\$last" ;;
+esac
+[ "$command" = rm ] || "$real" "\$@"
+SH
+  chmod +x "$agent_bin/$command"
+  printf 'Text for %s.\n' "$command" >>"$gstack_dir/qa/SKILL.md"
+  out=$(_run sync)
+  _assert_exit "another sync beside $command: succeeds" 0 "$?"
+  command -p rm "$agent_bin/$command"
+  _assert_not_contains "another sync beside $command: its link is no file of the user" "files of yours" "$out"
+  _assert_path_missing "another sync beside $command: no link inside the checkout" "$gstack_dir/bin/bin"
+  for tree in skills opencode-skills; do
+    _assert_path_missing "another sync beside $command: no link inside $tree/gstack-qa" \
+      "$generated/$tree/gstack-qa/gstack-qa"
+  done
+done
+
+# Muse overwrites a folder that it does not list as a skill, too.
+home="$work/muse-unlisted"
+_skills_dir muse
+mkdir -p "$dir/gstack-qa"
+printf 'draft\n' >"$dir/gstack-qa/draft.md"
+out=$(_run sync)
+_assert_exit "Muse, a folder without SKILL.md: succeeds" 0 "$?"
+_assert_file_content "Muse, a folder without SKILL.md: it stays" draft "$dir/gstack-qa/draft.md"
+_assert_contains "Muse, a folder without SKILL.md: it is named" \
+  "skipping unmanaged Muse skill at $dir/gstack-qa" "$out"
+home="$work/muse-husk"
+_skills_dir muse
+mkdir -p "$dir/gstack-qa"
+_run sync >/dev/null
+_assert_file_exists "Muse, an empty folder: the skill is installed" "$dir/gstack-qa/SKILL.md"
+
+# --- OpenCode's runtime root --------------------------------------------------
+home="$work/opencode-root"
+mkdir "$home"
+_run sync >/dev/null
+_skills_dir opencode
+root="$dir/gstack"
+_assert_eq "OpenCode root: setup: an asset is a link" "$gstack_dir/review/checklist.md" \
+  "$(readlink "$root/review/checklist.md")"
+printf 'mine\n' >"$root/notes.md"
+printf 'mine\n' >"$root/review/mine.md"
+rm "$root/bin"
+mkdir "$root/bin"
+printf 'mine\n' >"$root/bin/tool"
+# Links of the user, among ours and in the place of one or of a folder of them.
+mkdir "$home/elsewhere"
+ln -s "$home/elsewhere" "$root/review/drafts"
+ln -s "$home/elsewhere" "$root/qa"
+rm "$root/ETHOS.md"
+ln -s "$home/elsewhere/gone" "$root/ETHOS.md"
+mkdir -p "$gstack_dir/qa/templates"
+# Leads nowhere, and is no asset, although it ends like its place.
+ln -s "$home/usb/review/later.md" "$root/review/later.md"
+# One of ours, whose checkout has moved.
+rm "$root/SKILL.md"
+ln -s "$home/old-checkout/SKILL.md" "$root/SKILL.md"
+dir=$root
+user_assets='ETHOS.md bin notes.md qa review/drafts review/later.md review/mine.md'
+# shellcheck disable=SC2086 # list of names
+mine=$(_state $user_assets)
+out=$(_run sync)
+_assert_exit "OpenCode root, sync: succeeds" 0 "$?"
+# shellcheck disable=SC2086
+_assert_eq "OpenCode root, sync: keeps files of the user" "$mine" "$(_state $user_assets)"
+line=$(grep -F "kept in $root, not made by gstack-register:" <<<"$out")
+for name in ETHOS.md bin notes.md qa review; do
+  _assert_contains "OpenCode root, sync: names $name" " $name " "$line "
+done
+_assert_file_exists "OpenCode root, sync: the other assets are there" "$root/review/checklist.md"
+_assert_file_exists "OpenCode root, sync: a link to a moved checkout is replaced" "$root/SKILL.md"
+_assert_eq "OpenCode root, sync: nothing is written through a link of the user" "" "$(ls "$home/elsewhere")"
+_assert_eq "OpenCode root, sync: the next one has nothing to do or say" \
+  "gstack skill registration current" "$(_run sync)"
+out=$(_run uninstall)
+_assert_exit "OpenCode root, uninstall: succeeds" 0 "$?"
+# shellcheck disable=SC2086
+_assert_eq "OpenCode root, uninstall: keeps files of the user" "$mine" "$(_state $user_assets)"
+_assert_path_missing "OpenCode root, uninstall: our assets are gone" "$root/review/checklist.md"
+_assert_path_missing "OpenCode root, uninstall: the router is gone" "$root/SKILL.md"
+line=$(grep -F "kept in $root, not made by gstack-register:" <<<"$out")
+for name in ETHOS.md bin notes.md qa review; do
+  _assert_contains "OpenCode root, uninstall: names $name" " $name " "$line "
+done
+
+_run sync >/dev/null
+_assert_file_exists "OpenCode root, a later sync: the assets are back" "$root/review/checklist.md"
+
+# Another checkout and another data folder: the links follow, although the old
+# ones are still there.
+home="$work/opencode-moved"
+mkdir "$home"
+cp -R "$work/garrytan/gstack" "$work/first"
+cp -R "$work/garrytan/gstack" "$work/second"
+_skills_dir opencode
+root="$dir/gstack"
+_run sync "GSTACK_REGISTER_SOURCE_DIR=$work/first" >/dev/null
+_assert_eq "OpenCode root, moved: setup: it uses the first checkout" "$work/first/bin" "$(readlink "$root/bin")"
+rm "$home/.cache/gstack-register/registration-v1"
+out=$(_run sync "GSTACK_REGISTER_SOURCE_DIR=$work/second" "XDG_DATA_HOME=$home/data")
+_assert_exit "OpenCode root, moved: succeeds" 0 "$?"
+_assert_eq "OpenCode root, moved: an asset follows" "$work/second/bin" "$(readlink "$root/bin")"
+_assert_eq "OpenCode root, moved: an asset in a folder follows" "$work/second/review/checklist.md" \
+  "$(readlink "$root/review/checklist.md")"
+_assert_eq "OpenCode root, moved: the router follows" "$home/data/gstack-register/opencode-skills/gstack/SKILL.md" \
+  "$(readlink "$root/SKILL.md")"
+_assert_not_contains "OpenCode root, moved: nothing of ours is called the user's" "kept in $root," "$out"
+
+# In a folder that OpenCode shares with Claude, the root is still ours.
+home="$work/opencode-shared"
+mkdir -p "$home/.claude/skills" "$home/.config/opencode"
+ln -s "$home/.claude/skills" "$home/.config/opencode/skills"
+_skill "$home/.claude/skills/other" other
+for command in sync uninstall; do
+  out=$(_run "$command")
+  _assert_exit "OpenCode shares Claude's folder, $command: succeeds" 0 "$?"
+  _assert_not_contains "OpenCode shares Claude's folder, $command: nothing of ours is called the user's" \
+    "not made by" "$out"
+done
+_assert_eq "OpenCode shares Claude's folder: only the user's skill is left" other "$(ls "$home/.claude/skills")"
+
+# A link of the user in the place of the root is not followed.
+home="$work/opencode-linked-root"
+_skills_dir opencode
+mkdir -p "$dir" "$home/elsewhere"
+printf 'mine\n' >"$home/elsewhere/SKILL.md"
+: >"$home/elsewhere/.gstack-register-managed"
+ln -s "$home/elsewhere" "$dir/gstack"
+for command in sync uninstall; do
+  out=$(_run "$command")
+  _assert_exit "OpenCode root is a link, $command: succeeds" 0 "$?"
+  _assert_eq "OpenCode root is a link, $command: it stays" "$home/elsewhere" "$(readlink "$dir/gstack")"
+  _assert_file_content "OpenCode root is a link, $command: so does its target" mine "$home/elsewhere/SKILL.md"
+  _assert_eq "OpenCode root is a link, $command: nothing is put there" SKILL.md "$(ls "$home/elsewhere")"
+done
+
+_test_summary

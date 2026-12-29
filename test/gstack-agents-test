@@ -59,11 +59,8 @@ name: manual-owned
 ---
 MD
 ln -s "$_gstack_repo" "$_gstack_home/.claude/skills/gstack"
-ln -s gstack/open-gstack-browser "$_gstack_home/.claude/skills/connect-chrome"
-ln -s gstack/checkpoint "$_gstack_home/.claude/skills/checkpoint"
 mkdir -p "$_gstack_home/.grok/skills"
 ln -s "$_gstack_repo" "$_gstack_home/.grok/skills/gstack"
-ln -s gstack/open-gstack-browser "$_gstack_home/.grok/skills/connect-chrome"
 mkdir -p "$_gstack_home/.codex/skills/qa" \
   "$_gstack_home/.codex/skills/review" \
   "$_gstack_home/.codex/skills/removed" \
@@ -188,10 +185,8 @@ else
   _fail "gstack: sync registers skills"
 fi
 _assert_eq "gstack: sync does not run upstream setup" "" "$(cat "$_gstack_log" 2>/dev/null)"
-_assert_file_missing "gstack: sync removes Claude compatibility root" \
+_assert_file_exists "gstack: sync keeps a Claude link to the checkout" \
   "$_gstack_home/.claude/skills/gstack/SKILL.md"
-_assert_file_missing "gstack: sync removes legacy Claude connect-chrome alias" \
-  "$_gstack_home/.claude/skills/connect-chrome"
 _assert_file_exists "gstack: sync creates shared generated skill" \
   "$_gstack_home/.local/share/gstack-register/skills/gstack-qa/SKILL.md"
 _assert_file_exists "gstack: sync marks shared generated skill as managed" \
@@ -205,13 +200,11 @@ _assert_file_missing "gstack: sync removes legacy unprefixed Claude skill" \
   "$_gstack_home/.claude/skills/qa/SKILL.md"
 _assert_contains "gstack: sync preserves unmanaged Claude skill collision" \
   "name: manual-owned" "$(cat "$_gstack_home/.claude/skills/manual/SKILL.md")"
-_assert_file_missing "gstack: sync prunes stale Claude gstack link" \
-  "$_gstack_home/.claude/skills/checkpoint"
-_assert_file_missing "gstack: sync prunes legacy unprefixed Codex copy" \
+_assert_file_exists "gstack: sync keeps an unmarked copy of a gstack skill for Codex" \
   "$_gstack_home/.codex/skills/qa/SKILL.md"
 _assert_file_exists "gstack: sync preserves unmanaged Codex skill with prose marker" \
   "$_gstack_home/.codex/skills/review/SKILL.md"
-_assert_file_missing "gstack: sync prunes removed-source legacy Codex copy" \
+_assert_file_exists "gstack: sync keeps an unmarked copy without a source skill" \
   "$_gstack_home/.codex/skills/removed/SKILL.md"
 _assert_file_missing "gstack: sync prunes stale managed Codex skill" \
   "$_gstack_home/.codex/skills/gstack-old/SKILL.md"
@@ -259,10 +252,8 @@ _assert_contains "gstack: Claude dest keeps CLAUDE.md" \
 _assert_contains "gstack: shared generated skill stays Claude-shaped" \
   '--model "claude"' \
   "$(cat "$_gstack_home/.local/share/gstack-register/skills/gstack-qa/SKILL.md")"
-_assert_file_missing "gstack: sync removes Grok compatibility root" \
+_assert_file_exists "gstack: sync keeps a Grok link to the checkout" \
   "$_gstack_home/.grok/skills/gstack/SKILL.md"
-_assert_file_missing "gstack: sync removes Grok connect-chrome alias" \
-  "$_gstack_home/.grok/skills/connect-chrome"
 _assert_contains "gstack: sync rewrites Codex skill name" \
   "name: gstack-qa" "$(cat "$_gstack_home/.codex/skills/gstack-qa/SKILL.md")"
 _assert_contains "gstack: sync quotes invalid Codex YAML descriptions" \
@@ -470,22 +461,6 @@ for _gstack_rearm_candidate in \
 done
 _assert_eq "gstack: nested hook removes re-arm scratch" "" "$_gstack_rearm_scratch"
 
-ln -sfn "$_gstack_repo" "$_gstack_home/.claude/skills/gstack"
-ln -sfn gstack/open-gstack-browser "$_gstack_home/.claude/skills/connect-chrome"
-touch -r "$_gstack_home/.cache/gstack-register/registration-v1" "$_gstack_home/.claude/skills"
-: >"$_gstack_full_register_log"
-if gstack_register_sync; then
-  _pass "gstack: cache miss repairs recreated Claude compatibility roots"
-else
-  _fail "gstack: cache miss repairs recreated Claude compatibility roots"
-fi
-_assert_contains "gstack: recreated Claude root forces repair" \
-  "claude" "$(cat "$_gstack_full_register_log")"
-_assert_file_missing "gstack: cache miss removes recreated Claude compatibility root" \
-  "$_gstack_home/.claude/skills/gstack"
-_assert_file_missing "gstack: cache miss removes recreated connect-chrome alias" \
-  "$_gstack_home/.claude/skills/connect-chrome"
-
 touch -t 200001010000.00 "$_gstack_home/.cache/gstack-register/registration-v1"
 : >"$_gstack_full_register_log"
 if gstack_register_sync; then
@@ -635,17 +610,17 @@ _assert_not_contains "gstack: current Muse skills skip reinstall" \
   "skills install" "$(cat "$_gstack_muse_log")"
 
 for i in {1..20}; do
-  mkdir -p "$_gstack_home/.claude/skills/stale-$i" \
+  mkdir -p "$_gstack_home/.claude/skills/gstack-stale-$i" \
     "$_gstack_home/.codex/skills/gstack-stale-$i" \
     "$_gstack_home/.grok/skills/gstack-stale-$i" \
     "$_gstack_home/.config/muse/skills/gstack-stale-$i"
-  touch "$_gstack_home/.claude/skills/stale-$i/.gstack-register-managed" \
+  touch "$_gstack_home/.claude/skills/gstack-stale-$i/.gstack-register-managed" \
     "$_gstack_home/.codex/skills/gstack-stale-$i/.gstack-register-managed" \
     "$_gstack_home/.grok/skills/gstack-stale-$i/.gstack-register-managed" \
     "$_gstack_home/.config/muse/skills/gstack-stale-$i/.gstack-register-managed"
-  cat >"$_gstack_home/.claude/skills/stale-$i/SKILL.md" <<MD
+  cat >"$_gstack_home/.claude/skills/gstack-stale-$i/SKILL.md" <<MD
 ---
-name: stale-$i
+name: gstack-stale-$i
 ---
 MD
   cat >"$_gstack_home/.codex/skills/gstack-stale-$i/SKILL.md" <<MD
@@ -895,15 +870,14 @@ unset -f gstack_register_source_dir gstack_register_migration_stamp \
   _gstack_register_reset_source_cache \
   _gstack_register_codex_skill_name _gstack_register_codex_skill_name_exists \
   _gstack_register_is_prefixed_skill_name _gstack_register_each_prefixed_skill_target \
-  _gstack_register_remove_link_if_managed \
   _gstack_register_points_to_gstack _gstack_register_points_to_generated_skills \
-  _gstack_register_points_to_managed_gstack _gstack_register_skill_dir_is_managed \
+  _gstack_register_link_is_managed _gstack_register_copy_is_managed \
+  _gstack_register_has_other_files _gstack_register_name_kept \
+  _gstack_register_skill_dir_is_managed \
   _gstack_register_managed_marker _gstack_register_mark_managed_dir \
   _gstack_register_upstream_state_dir _gstack_register_generated_skills_dir \
   _gstack_register_state_entry_is_known \
   _gstack_register_migrate_state_dir \
-  _gstack_register_codex_root_is_managed \
-  _gstack_register_legacy_codex_fixed_copy_is_gstack \
   _gstack_register_prune_stale_claude _gstack_register_prune_stale_codex \
   _gstack_register_prune_stale_muse \
   _gstack_register_prune_stale_grok \
@@ -1123,15 +1097,14 @@ unset -f gstack_register_source_dir gstack_register_migration_stamp \
   _gstack_register_reset_source_cache \
   _gstack_register_codex_skill_name _gstack_register_codex_skill_name_exists \
   _gstack_register_is_prefixed_skill_name _gstack_register_each_prefixed_skill_target \
-  _gstack_register_remove_link_if_managed \
   _gstack_register_points_to_gstack _gstack_register_points_to_generated_skills \
-  _gstack_register_points_to_managed_gstack _gstack_register_skill_dir_is_managed \
+  _gstack_register_link_is_managed _gstack_register_copy_is_managed \
+  _gstack_register_has_other_files _gstack_register_name_kept \
+  _gstack_register_skill_dir_is_managed \
   _gstack_register_managed_marker _gstack_register_mark_managed_dir \
   _gstack_register_upstream_state_dir _gstack_register_generated_skills_dir \
   _gstack_register_state_entry_is_known \
   _gstack_register_migrate_state_dir \
-  _gstack_register_codex_root_is_managed \
-  _gstack_register_legacy_codex_fixed_copy_is_gstack \
   _gstack_register_prune_stale_claude _gstack_register_prune_stale_codex \
   _gstack_register_prune_stale_muse \
   _gstack_register_prune_stale_grok \
@@ -1234,17 +1207,16 @@ unset -f gstack_register_source_dir gstack_register_migration_stamp \
   _gstack_register_reset_source_cache \
   _gstack_register_codex_skill_name _gstack_register_codex_skill_name_exists \
   _gstack_register_is_prefixed_skill_name _gstack_register_each_prefixed_skill_target \
-  _gstack_register_remove_link_if_managed \
   _gstack_register_points_to_gstack _gstack_register_points_to_generated_skills \
-  _gstack_register_points_to_managed_gstack _gstack_register_skill_dir_is_managed \
+  _gstack_register_link_is_managed _gstack_register_copy_is_managed \
+  _gstack_register_has_other_files _gstack_register_name_kept \
+  _gstack_register_skill_dir_is_managed \
   _gstack_register_managed_marker _gstack_register_mark_managed_dir \
   _gstack_register_upstream_state_dir _gstack_register_generated_skills_dir \
   _gstack_register_opencode_generated_skills_dir _gstack_register_muse_skills_dir \
   _gstack_register_grok_skills_dir \
   _gstack_register_state_entry_is_known \
   _gstack_register_migrate_state_dir \
-  _gstack_register_codex_root_is_managed \
-  _gstack_register_legacy_codex_fixed_copy_is_gstack \
   _gstack_register_prune_stale_claude _gstack_register_prune_stale_codex \
   _gstack_register_prune_stale_muse \
   _gstack_register_prune_stale_grok \
@@ -1707,15 +1679,14 @@ unset -f gstack_register_source_dir gstack_register_migration_stamp \
   _gstack_register_reset_source_cache \
   _gstack_register_codex_skill_name _gstack_register_codex_skill_name_exists \
   _gstack_register_is_prefixed_skill_name _gstack_register_each_prefixed_skill_target \
-  _gstack_register_remove_link_if_managed \
   _gstack_register_points_to_gstack _gstack_register_points_to_generated_skills \
-  _gstack_register_points_to_managed_gstack _gstack_register_skill_dir_is_managed \
+  _gstack_register_link_is_managed _gstack_register_copy_is_managed \
+  _gstack_register_has_other_files _gstack_register_name_kept \
+  _gstack_register_skill_dir_is_managed \
   _gstack_register_managed_marker _gstack_register_mark_managed_dir \
   _gstack_register_upstream_state_dir _gstack_register_generated_skills_dir \
   _gstack_register_state_entry_is_known \
   _gstack_register_migrate_state_dir \
-  _gstack_register_codex_root_is_managed \
-  _gstack_register_legacy_codex_fixed_copy_is_gstack \
   _gstack_register_prune_stale_claude _gstack_register_prune_stale_codex \
   _gstack_register_prune_stale_muse \
   _gstack_register_prune_stale_grok \
@@ -1861,9 +1832,9 @@ awk -F '\t' -v OFS='\t' '
 _assert_contains "claude choice: the fixture cache is an old one" \
   $'agent\tclaude\t1' "$(cat "$_choice_cache")"
 _choose no 0 no "no removes what the previous version registered"
-ln -s "$_choice_h/.local/share/garrytan/gstack" "$_choice_dir/gstack"
+ln -s "$_choice_h/.local/share/gstack-register/skills/gstack-retired" "$_choice_dir/gstack-retired"
 _choose keep 0 yes "keep replaces a retired registration"
-_assert_file_missing "claude choice: keep drops the retired link" "$_choice_dir/gstack"
+_assert_path_missing "claude choice: keep drops the retired link" "$_choice_dir/gstack-retired"
 rmdir "$_choice_dir/mine"
 _choose no 0 no "no removes it again"
 _assert_file_missing "claude choice: no removes an empty skills directory" "$_choice_dir"

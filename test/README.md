@@ -1,6 +1,6 @@
 # Tests
 
-`test/run` executes eight standalone suites:
+`test/run` executes nine standalone suites:
 
 - `cli-test` covers the public command, XDG roots, absolute-path validation,
   legacy takeover ordering, source-absent uninstall, and signal cleanup;
@@ -16,6 +16,9 @@
 - `gstack-agents-test` covers Claude, Codex, Grok, Muse, Pi, generated
   content, Grok allowlist and rewrite, cache fast paths and races, stale
   cleanup, uninstall, and historical state migration;
+- `gstack-ownership-test` covers what a sync, a gone agent, and an uninstall
+  remove and what they keep and name, for every agent: links and copies that the
+  user made of gstack skills, and files of theirs inside our folders;
 - `gstack-unseen-test` covers a Muse that works in another home than `HOME`, and
   agents whose command a run cannot find: their
   registrations stay for every agent, with and without a cache, until the caller

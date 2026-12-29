@@ -161,7 +161,7 @@ _gstack_register_emit_unexpected_managed_targets() {
   while IFS= read -r dst; do
     base=${dst##*/}
     [ -n "${_GSTACK_REGISTER_SOURCE_CODEX_NAME_EXISTS[$base]+x}" ] && continue
-    _gstack_register_pi_skill_is_managed "$dst" || continue
+    _gstack_register_link_is_managed "$dst" || continue
     printf 'unexpected-target\tpi/%s\t%s\n' "$base" "$dst"
   done < <(_gstack_register_each_prefixed_skill_target "$pi_dir")
 

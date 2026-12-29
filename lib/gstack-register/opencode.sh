@@ -257,33 +257,75 @@ _gstack_register_each_opencode_runtime_asset() {
 }
 
 _gstack_register_link_opencode_runtime_asset() {
-  local root="$1" source="$2" rel="$3" dst
+  local root="$1" source="$2" rel="$3" dst parent
   dst="$root/$rel"
+  # What the user has in the place of an asset or of its folder stays.
+  [ ! -e "$dst" ] && [ ! -L "$dst" ] || return 0
+  parent=${dst%/*}
+  if [ -L "$parent" ] || { [ -e "$parent" ] && [ ! -d "$parent" ]; }; then
+    return 0
+  fi
   mkdir -p "$(dirname "$dst")" || return 1
-  rm -rf "$dst" || return 1
-  ln -s "$source" "$dst"
+  # -n: another sync may have made the link in the meantime.
+  ln -sfn "$source" "$dst"
 }
 
-_gstack_register_clear_opencode_runtime_assets() {
-  local root="$1" rel rc=0
-  [ -n "$root" ] || return 1
-  for rel in SKILL.md bin browse design gstack-upgrade review qa plan-devex-review ETHOS.md; do
-    rm -rf "${root:?}/$rel" || rc=1
-  done
-  return "$rc"
-}
-
-_gstack_register_opencode_skill_is_managed() {
-  local dst="$1" link_dest
-  if [[ -L "$dst" ]]; then
-    link_dest=$(readlink "$dst" 2>/dev/null || true)
-    # OpenCode has only ever consumed generated provider trees. A user may
-    # deliberately link another gstack source skill here; that is not ours to
-    # prune merely because its target happens to be in the upstream checkout.
-    _gstack_register_points_to_generated_skills "$link_dest"
+# Whether the entry REL of a runtime root is a link that this provider made. It
+# ends like REL and leads to a generated OpenCode tree or to a checkout, also to
+# those of an earlier configuration. One that leads nowhere has to be an asset
+# by name.
+_gstack_register_opencode_asset_is_managed() {
+  local root="$1" rel="$2" link_dest base
+  [ -L "$root/$rel" ] || return 1
+  link_dest=$(readlink "$root/$rel" 2>/dev/null) || return 1
+  base=${link_dest%"/$rel"}
+  [ "$base" != "$link_dest" ] || return 1
+  case "$rel:$base" in
+    SKILL.md:*/gstack-register/opencode-skills/gstack | \
+      gstack-upgrade/SKILL.md:*/gstack-register/opencode-skills) return 0 ;;
+  esac
+  _gstack_register_points_to_gstack "$link_dest" ||
+    _gstack_register_points_to_generated_skills "$link_dest" && return 0
+  if [ -e "$root/$rel" ]; then
+    [ "$rel" != SKILL.md ] && [ -f "$base/SKILL.md" ] &&
+      [ "$(_gstack_register_skill_name "$base")" = gstack ]
     return
   fi
-  _gstack_register_skill_dir_is_managed "$dst"
+  case "$rel" in
+    SKILL.md | gstack-upgrade/SKILL.md) return 0 ;;
+  esac
+  _gstack_register_each_opencode_runtime_source_candidate "$base" | cut -f 2 | grep -qxF -- "$rel"
+}
+
+# Remove the assets from a runtime root of ours. They are all links, in the root
+# or in a folder of it; anything else there is the user's, which stays and is
+# named. _GSTACK_REGISTER_KEPT_ASSETS is the list.
+_gstack_register_clear_opencode_runtime_assets() {
+  local root="$1" name entry rc=0
+  [ -n "$root" ] || return 1
+  _GSTACK_REGISTER_KEPT_ASSETS=''
+  for name in SKILL.md bin browse design gstack-upgrade review qa plan-devex-review ETHOS.md; do
+    if [ -d "$root/$name" ] && [ ! -L "$root/$name" ]; then
+      for entry in "$root/$name"/*; do
+        entry="$name/${entry##*/}"
+        ! _gstack_register_opencode_asset_is_managed "$root" "$entry" ||
+          rm -f -- "$root/$entry" || rc=1
+      done
+      rmdir -- "$root/$name" 2>/dev/null || true
+    elif _gstack_register_opencode_asset_is_managed "$root" "$name"; then
+      rm -f -- "$root/$name" || rc=1
+    fi
+  done
+  for entry in "$root"/* "$root"/.[!.]* "$root"/..?*; do
+    [ -e "$entry" ] || [ -L "$entry" ] || continue
+    case "${entry##*/}" in
+      .gstack-register-managed | .dotfiles-managed-gstack | .DS_Store) ;;
+      *) _GSTACK_REGISTER_KEPT_ASSETS="$_GSTACK_REGISTER_KEPT_ASSETS ${entry##*/}" ;;
+    esac
+  done
+  [ -z "$_GSTACK_REGISTER_KEPT_ASSETS" ] || _gstack_register_warn \
+    "gstack-register: kept in $root, not made by gstack-register:$_GSTACK_REGISTER_KEPT_ASSETS"
+  return "$rc"
 }
 
 _gstack_register_prune_stale_opencode() {
@@ -292,7 +334,6 @@ _gstack_register_prune_stale_opencode() {
   while IFS= read -r dst; do
     base=$(basename "$dst")
     [ -f "$generated_dir/$base/SKILL.md" ] && continue
-    _gstack_register_opencode_skill_is_managed "$dst" || continue
     _gstack_register_remove_skill_link "$dst" || rc=1
   done < <(_gstack_register_each_prefixed_skill_target "$skills_dir")
   return "$rc"
@@ -306,13 +347,21 @@ _gstack_register_link_opencode_skills() {
     link_name=$(basename "$skill_dir")
     dst="$skills_dir/$link_name"
     if { [ -e "$dst" ] || [ -L "$dst" ]; } &&
-      ! _gstack_register_opencode_skill_is_managed "$dst"; then
+      ! _gstack_register_skill_dir_is_managed "$dst"; then
       _gstack_register_warn \
         "gstack-register: warning: skipping unmanaged OpenCode skill at $dst"
       continue
     fi
-    _gstack_register_remove_skill_link "$dst" || rc=1
-    ln -s "${skill_dir%/}" "$dst" || rc=1
+    _gstack_register_remove_skill_link "$dst" || {
+      rc=1
+      continue
+    }
+    if { [ -e "$dst" ] || [ -L "$dst" ]; } && ! _gstack_register_link_is_managed "$dst"; then
+      _gstack_register_warn \
+        "gstack-register: warning: skipping OpenCode skill at $dst: it has files of yours in it"
+      continue
+    fi
+    ln -sfn "${skill_dir%/}" "$dst" || rc=1
   done
   return "$rc"
 }
@@ -342,6 +391,7 @@ _gstack_register_opencode() {
 
   _gstack_register_prune_stale_opencode "$skills_dir" || rc=1
   _gstack_register_link_opencode_skills "$skills_dir" || rc=1
+  _gstack_register_name_kept "$skills_dir" "$gstack_dir" || rc=1
   return "$rc"
 }
 
@@ -357,13 +407,18 @@ _gstack_register_unregister_opencode() {
   root="$skills_dir/gstack"
 
   while IFS= read -r dst; do
-    _gstack_register_opencode_skill_is_managed "$dst" || continue
     _gstack_register_remove_skill_link "$dst" || rc=1
   done < <(_gstack_register_each_prefixed_skill_target "$skills_dir")
 
   if _gstack_register_opencode_root_is_managed "$root"; then
-    rm -rf "$root" || rc=1
+    _gstack_register_clear_opencode_runtime_assets "$root" || rc=1
+    # The marker goes last, so that the next run finishes an interrupted one. It
+    # stays with files of the user, so that a later sync finds its root again.
+    if [ "$rc" -eq 0 ] && [ -z "$_GSTACK_REGISTER_KEPT_ASSETS" ]; then
+      rm -rf -- "$root" || rc=1
+    fi
   fi
+  _gstack_register_name_kept "$skills_dir" || rc=1
   _gstack_register_unregister_opencode_generated || rc=1
   return "$rc"
 }

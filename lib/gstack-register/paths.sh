@@ -225,10 +225,12 @@ _gstack_register_wants_claude() {
   esac
   skills_dir=$(_gstack_register_claude_skills_dir) || return 1
   # Every managed entry counts, not only current names: a retired one is
-  # replaced only while the target is maintained.
+  # replaced only while the target is maintained. A folder that stayed because of
+  # files of the user in it says nothing.
   for dst in "$skills_dir"/*; do
     [[ -e "$dst" || -L "$dst" ]] || continue
-    _gstack_register_skill_dir_is_managed "$dst" && return 0
+    _gstack_register_link_is_managed "$dst" && return 0
+    _gstack_register_copy_is_managed "$dst" && ! _gstack_register_has_other_files "$dst" && return 0
   done
   return 1
 }
