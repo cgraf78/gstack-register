@@ -100,17 +100,33 @@ configuration deterministic regardless of the command's working directory.
 ## Ownership and conservative cleanup
 
 New directories carry `.gstack-register-managed`; generated skill bodies carry
-`gstack-register-source` and `gstack-register-generator` comments. Deletion
-requires a directory marker, a recognized generated-body signature, or a
-symlink into a currently configured provider-generated tree. The provider also
-recognizes the exact historical `.dotfiles-managed-gstack`,
-`dotfiles-managed-*`, and
-`$HOME/.gstack/dotfiles-*` shapes during takeover.
+`gstack-register-source` and `gstack-register-generator` comments. The provider
+also recognizes the exact historical `.dotfiles-managed-gstack`,
+`dotfiles-managed-*`, and `$HOME/.gstack/dotfiles-*` shapes. In the skills
+folder of every agent, a sync and an uninstall remove only:
+
+- a `gstack-*` link that is named like the generated skill it points to; and
+- a `gstack-*` directory with the marker or the generated-body signature whose
+  skill has the name of the directory, and which holds nothing but the files
+  that the provider writes.
+
+Everything else is the user's. A link into the upstream checkout, a link or a
+copy under another name, a copy without a marker, or a text that mentions a
+gstack path proves nothing about who made it, although an older installation
+by upstream's own `setup` can have left the same. Such entries remain untouched
+and are named in one line per skills folder, by every sync that has work to do
+and by an uninstall. The names `gstack-*` are the provider's: a copy that a
+user renames within them, in the directory and in the skill, counts as
+provider-owned.
 
 Unmanaged collisions are not errors because a user may intentionally own a
-same-named skill. They warn and remain untouched. OpenCode source links are
-especially conservative: only generated-tree links count as provider-owned;
-an arbitrary user link into the upstream checkout is preserved.
+same-named skill. They warn and remain untouched. The OpenCode runtime root
+holds only links to its assets and folders of such links; whatever else is in it
+is the user's and stays, too, with the marker, so that a later sync finds its
+root again.
+
+The generated trees in the data root are not a place for user content: a sync
+repairs any marked directory there, whatever is in its `SKILL.md`.
 
 Takeover ordering is transactional at the tree level: generate new XDG data,
 relink every managed target, validate the registration pass, and only then

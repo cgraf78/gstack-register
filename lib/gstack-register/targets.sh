@@ -1,41 +1,6 @@
 # shellcheck shell=bash
 # Claude, Codex, Grok, Muse, and Pi registration targets.
 
-_gstack_register_legacy_codex_fixed_copy_is_gstack() {
-  local skill_md="$1"
-
-  grep -Eq \
-    '^<!-- (gstack-register-source|dotfiles-managed-source): .*/garrytan/gstack/.*/SKILL[.]md -->$|/garrytan/gstack/' \
-    "$skill_md" 2>/dev/null && return 0
-
-  # Old fixed copies lacked an ownership marker. Requiring both the upstream
-  # template marker and its runtime path avoids deleting a user skill merely
-  # because prose happens to mention gstack.
-  grep -q 'AUTO-GENERATED from SKILL.md.tmpl' "$skill_md" 2>/dev/null &&
-    grep -q '[~]/[.]claude/skills/gstack' "$skill_md" 2>/dev/null
-}
-
-_gstack_register_prune_legacy_unprefixed_codex() {
-  local skills_dir="$1" dst base
-
-  for dst in "$skills_dir"/*; do
-    [[ -e "$dst" || -L "$dst" ]] || continue
-    base=$(basename "$dst")
-    [[ "$base" == gstack ]] && continue
-    _gstack_register_is_prefixed_skill_name "$base" && continue
-
-    if _gstack_register_skill_dir_is_managed "$dst"; then
-      _gstack_register_remove_skill_link "$dst"
-      continue
-    fi
-
-    [[ -f "$dst/SKILL.md" ]] || continue
-    [[ "$(_gstack_register_skill_name "$dst")" == "$base" ]] || continue
-    _gstack_register_legacy_codex_fixed_copy_is_gstack "$dst/SKILL.md" || continue
-    rm -rf "$dst"
-  done
-}
-
 _gstack_register_prune_stale_root() {
   local gstack_dir="$1" skills_dir="$2" dst base rc=0
   [[ -d "$skills_dir" ]] || return 0
@@ -56,11 +21,7 @@ _gstack_register_prune_stale_claude() {
 }
 
 _gstack_register_prune_stale_codex() {
-  local gstack_dir="$1" skills_dir="$2" rc=0
-  [[ -d "$skills_dir" ]] || return 0
-  _gstack_register_prune_legacy_unprefixed_codex "$skills_dir" || rc=1
-  _gstack_register_prune_stale_root "$gstack_dir" "$skills_dir" || rc=1
-  return "$rc"
+  _gstack_register_prune_stale_root "$1" "$2"
 }
 
 _gstack_register_prune_stale_muse() {
@@ -102,19 +63,18 @@ _gstack_register_claude() {
   local gstack_dir="$1" skills_dir
   skills_dir=$(_gstack_register_claude_skills_dir) || return 1
   mkdir -p "$skills_dir" || return 1
-  _gstack_register_remove_skill_link "$skills_dir/gstack" || return 1
-  _gstack_register_remove_skill_link "$skills_dir/connect-chrome" || return 1
   _gstack_register_prune_stale_claude "$gstack_dir" "$skills_dir" || return 1
-  _gstack_register_link_all_generated_into "$skills_dir" "$gstack_dir"
+  _gstack_register_link_all_generated_into "$skills_dir" "$gstack_dir" || return 1
+  _gstack_register_name_kept "$skills_dir" "$gstack_dir"
 }
 
 _gstack_register_codex() {
   local gstack_dir="$1" skills_dir
   skills_dir=$(_gstack_register_codex_skills_dir) || return 1
   mkdir -p "$skills_dir" || return 1
-  _gstack_register_remove_skill_link "$skills_dir/gstack" || return 1
   _gstack_register_prune_stale_codex "$gstack_dir" "$skills_dir" || return 1
-  _gstack_register_link_all_generated_into "$skills_dir" "$gstack_dir"
+  _gstack_register_link_all_generated_into "$skills_dir" "$gstack_dir" || return 1
+  _gstack_register_name_kept "$skills_dir" "$gstack_dir"
 }
 
 _gstack_register_pi() {
@@ -122,8 +82,10 @@ _gstack_register_pi() {
   skills_dir=$(_gstack_register_pi_skills_dir) || return 1
   mkdir -p "$skills_dir" || return 1
   _gstack_register_load_source_skills "$gstack_dir" || return 1
+  # Only links were ever put into Pi's folder, so a skill folder there is the
+  # user's, whatever is in it.
   for dst in "$skills_dir"/*; do
-    _gstack_register_pi_skill_is_managed "$dst" || continue
+    _gstack_register_link_is_managed "$dst" || continue
     _gstack_register_codex_skill_name_exists "$gstack_dir" "${dst##*/}" && continue
     rm -f "$dst" || rc=1
   done
@@ -131,13 +93,14 @@ _gstack_register_pi() {
     name=$(_gstack_register_codex_skill_name "${_GSTACK_REGISTER_SOURCE_SKILL_NAMES[$i]}")
     _gstack_register_is_umbrella_link "$name" && continue
     dst="$skills_dir/$name"
-    if { [[ -e "$dst" || -L "$dst" ]]; } && ! _gstack_register_pi_skill_is_managed "$dst"; then
+    if { [[ -e "$dst" || -L "$dst" ]]; } && ! _gstack_register_link_is_managed "$dst"; then
       _gstack_register_warn \
         "gstack-register: warning: skipping unmanaged Pi skill at $dst"
       continue
     fi
     _gstack_register_link_generated_skill "$name" "$dst" || rc=1
   done
+  _gstack_register_name_kept "$skills_dir" "$gstack_dir" || rc=1
   return "$rc"
 }
 
@@ -145,8 +108,6 @@ _gstack_register_grok() {
   local gstack_dir="$1" skills_dir i name link_name rc=0
   skills_dir=$(_gstack_register_grok_skills_dir) || return 1
   mkdir -p "$skills_dir" || return 1
-  _gstack_register_remove_skill_link "$skills_dir/gstack" || return 1
-  _gstack_register_remove_skill_link "$skills_dir/connect-chrome" || return 1
   _gstack_register_prune_stale_grok "$gstack_dir" "$skills_dir" || return 1
   _gstack_register_load_source_skills "$gstack_dir" || return 1
   for i in "${!_GSTACK_REGISTER_SOURCE_SKILL_NAMES[@]}"; do
@@ -156,6 +117,7 @@ _gstack_register_grok() {
     _gstack_register_grok_skill_allowed "$link_name" || continue
     _gstack_register_write_grok_skill "$link_name" "$skills_dir/$link_name" || rc=1
   done
+  _gstack_register_name_kept "$skills_dir" "$gstack_dir" || rc=1
   return "$rc"
 }
 
@@ -210,12 +172,15 @@ _gstack_register_muse_uninstall_skill() {
       "gstack-register: warning: skipping unmanaged Muse skill at $dst"
     return 0
   fi
+  # Muse removes the folder with everything in it. _gstack_register_name_kept
+  # names one that has files of the user.
+  ! _gstack_register_has_other_files "$dst" || return 0
   muse skills uninstall "$id"
 }
 
 _gstack_register_muse() {
   local gstack_dir="$1" generated_dir muse_dir
-  local installed i name link_name id rc=0
+  local installed i name link_name dst id rc=0
   generated_dir=$(_gstack_register_generated_skills_dir) || return 1
   muse_dir=$(_gstack_register_muse_skills_dir) || return 1
   mkdir -p "$muse_dir" || return 1
@@ -225,20 +190,25 @@ _gstack_register_muse() {
     name="${_GSTACK_REGISTER_SOURCE_SKILL_NAMES[$i]}"
     link_name=$(_gstack_register_codex_skill_name "$name")
     _gstack_register_is_umbrella_link "$link_name" && continue
-    if grep -qxF -- "$link_name" <<<"$installed"; then
-      # Installed but user-owned: preserve it instead of overwriting. A skill
-      # the CLI does not report is (re)installed even over a leftover husk so
-      # a missing registration cannot hide behind a stale directory.
-      if { [ -e "$muse_dir/$link_name" ] || [ -L "$muse_dir/$link_name" ]; } &&
-        ! _gstack_register_skill_dir_is_managed "$muse_dir/$link_name"; then
-        _gstack_register_warn \
-          "gstack-register: warning: skipping unmanaged Muse skill at $muse_dir/$link_name"
-        continue
-      fi
-      if _gstack_register_muse_skill_current \
-        "$generated_dir" "$muse_dir" "$link_name" "$installed"; then
-        continue
-      fi
+    # User-owned: preserve it instead of overwriting, also when the CLI does not
+    # report it as a skill. Only an empty husk is installed over, so a missing
+    # registration cannot hide behind a stale directory.
+    dst="$muse_dir/$link_name"
+    if { [ -e "$dst" ] || [ -L "$dst" ]; } && ! rmdir "$dst" 2>/dev/null &&
+      ! _gstack_register_skill_dir_is_managed "$dst"; then
+      _gstack_register_warn \
+        "gstack-register: warning: skipping unmanaged Muse skill at $dst"
+      continue
+    fi
+    if _gstack_register_muse_skill_current \
+      "$generated_dir" "$muse_dir" "$link_name" "$installed"; then
+      continue
+    fi
+    # `install --force` may replace the whole folder.
+    if _gstack_register_has_other_files "$dst"; then
+      _gstack_register_warn \
+        "gstack-register: warning: not updating Muse skill at $dst: it has files of yours in it"
+      continue
     fi
     _gstack_register_muse_install_skill "$generated_dir/$link_name" "$muse_dir" || rc=1
   done
@@ -248,6 +218,7 @@ _gstack_register_muse() {
     _gstack_register_muse_uninstall_skill "$muse_dir" "$id" || rc=1
   done <<<"$installed"
   _gstack_register_prune_stale_muse "$gstack_dir" "$muse_dir" || rc=1
+  _gstack_register_name_kept "$muse_dir" "$gstack_dir" || rc=1
   return "$rc"
 }
 
@@ -256,9 +227,9 @@ _gstack_register_unregister_skills_root() {
   [[ -d "$skills_dir" ]] || return 0
   for dst in "$skills_dir"/*; do
     [[ -e "$dst" || -L "$dst" ]] || continue
-    _gstack_register_skill_dir_is_managed "$dst" || continue
     _gstack_register_remove_skill_link "$dst" || rc=1
   done
+  _gstack_register_name_kept "$skills_dir" || rc=1
   return "$rc"
 }
 
@@ -299,11 +270,9 @@ _gstack_register_unregister_claude() {
 }
 
 _gstack_register_unregister_codex() {
-  local _gstack_dir="$1" skills_dir rc=0
+  local _gstack_dir="$1" skills_dir
   skills_dir=$(_gstack_register_codex_skills_dir) || return 1
-  _gstack_register_prune_legacy_unprefixed_codex "$skills_dir" || rc=1
-  _gstack_register_unregister_skills_root "$skills_dir" || rc=1
-  return "$rc"
+  _gstack_register_unregister_skills_root "$skills_dir"
 }
 
 _gstack_register_unregister_grok() {
@@ -322,9 +291,10 @@ _gstack_register_unregister_pi() {
     [[ "$skills_dir" -ef "$other" ]] && return 0
   done
   for dst in "$skills_dir"/*; do
-    _gstack_register_pi_skill_is_managed "$dst" || continue
+    _gstack_register_link_is_managed "$dst" || continue
     rm -f "$dst" || rc=1
   done
+  _gstack_register_name_kept "$skills_dir" || rc=1
   return "$rc"
 }
 

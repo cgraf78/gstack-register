@@ -17,6 +17,7 @@ program	test/cli-test
 program	test/gstack-cache-test
 program	test/gstack-agents-test
 program	test/gstack-opencode-test
+program	test/gstack-ownership-test
 program	test/gstack-provenance-test
 program	test/gstack-register-test
 program	test/gstack-unseen-test

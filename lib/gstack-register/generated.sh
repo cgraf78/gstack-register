@@ -21,7 +21,12 @@ _gstack_register_link_generated_skill() {
     return 0
   fi
 
-  rm -rf "$dst"
+  _gstack_register_remove_skill_link "$dst" || return 1
+  if { [ -e "$dst" ] || [ -L "$dst" ]; } && ! _gstack_register_link_is_managed "$dst"; then
+    _gstack_register_warn "    warning: skipping skill at $dst: it has files of yours in it"
+    return 0
+  fi
+  # -n: another sync may have made the link in the meantime.
   ln -sfn "$src" "$dst"
 }
 

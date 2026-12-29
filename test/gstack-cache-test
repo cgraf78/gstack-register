@@ -112,13 +112,13 @@ fi
 
 # --- unexpected managed targets are repaired ----------------------------------
 claude_dir=$(_gstack_register_claude_skills_dir)
-mkdir -p "$claude_dir/stale-skill"
-: >"$(_gstack_register_managed_marker "$claude_dir/stale-skill")"
+mkdir -p "$claude_dir/gstack-old-skill"
+: >"$(_gstack_register_managed_marker "$claude_dir/gstack-old-skill")"
 stale_out=$(_sync)
 _assert_not_contains "cache lifecycle: unexpected managed target regenerates" \
   "current" "$stale_out"
 _assert_path_missing "cache lifecycle: unexpected managed target is removed" \
-  "$claude_dir/stale-skill"
+  "$claude_dir/gstack-old-skill"
 
 # --- forged-marker repair deferral (known residual) ---------------------------
 # A hand-forged managed marker inside an already-existing unexpected dir,
@@ -127,7 +127,7 @@ _assert_path_missing "cache lifecycle: unexpected managed target is removed" \
 # noticing it. Same class as the pre-existing warm-sync fast-path blind
 # spot. Pinned so the deferral window cannot widen silently.
 mkdir -p "$claude_dir/gstack-stale"
-printf '# stale\n' >"$claude_dir/gstack-stale/SKILL.md"
+printf 'name: gstack-stale\n' >"$claude_dir/gstack-stale/SKILL.md"
 _sync >/dev/null
 touch "$gstack_dir/alpha/SKILL.md"
 : >"$(_gstack_register_managed_marker "$claude_dir/gstack-stale")"
