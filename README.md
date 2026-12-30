@@ -139,8 +139,8 @@ $XDG_DATA_HOME/gstack-register/opencode-skills
 The data root falls back to `$HOME/.local/share`. The shared tree normalizes
 skill names to `gstack-*`, quotes invalid plain YAML descriptions, and rewrites
 absolute Claude gstack runtime paths to the actual checkout. OpenCode receives
-a separate allowlisted frontmatter transform and the runtime assets its skills
-need, while the recursive Codex wrapper is deliberately omitted. Grok dests are
+a separate allowlisted frontmatter transform, with the same paths into the
+checkout, while the recursive Codex wrapper is deliberately omitted. Grok dests are
 rewritten copies of that shared tree, not links into it: `--model "claude"`
 becomes `--model "grok"`, Claude tool names in `allowed-tools` become Grok
 names, `ExitPlanMode`/`AskUserQuestion` become `exit_plan_mode`/

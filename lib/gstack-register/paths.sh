@@ -174,7 +174,9 @@ _GSTACK_REGISTER_SKILLS_INDEX_VERSION='gstack-register-skills-index-v2'
 # v4: Gemini is no longer a target. An older cache would look current and keep
 # the sync from removing what was registered for it.
 # v5: Pi is a target, and the index has a row for it.
-_GSTACK_REGISTER_REGISTRATION_CACHE_VERSION='gstack-register-registration-v5'
+# v6: OpenCode's skills name files in the checkout. The sources are the same, so
+# an older cache would keep the old paths.
+_GSTACK_REGISTER_REGISTRATION_CACHE_VERSION='gstack-register-registration-v6'
 # Every agent the provider can register. The watch fast path requires each of
 # these to be inventoried in the cache, so a cache written before an agent
 # gained support can never read as current once that agent appears.

@@ -3,7 +3,7 @@
 #
 # Upstream's native OpenCode artifacts require Bun and are not committed. This
 # module mirrors the stable host contract with Bash/Awk: allowlisted frontmatter,
-# OpenCode runtime paths, the root router, and the required runtime assets.
+# absolute runtime paths, the root router, and the runtime assets beside it.
 
 _gstack_register_opencode_name_is_codex() {
   case "$1" in
@@ -84,6 +84,9 @@ _gstack_register_opencode_routing_description() {
   ' "$skill_md"
 }
 
+# RUNTIME_ROOT is the checkout, as for the other agents. Skills keep parts of
+# their text in files of their own, which upstream adds and moves at will, so a
+# folder that holds a fixed list of links would leave them with dead paths.
 _gstack_register_write_opencode_skill_md() {
   local src="$1" dst="$2" name="$3" runtime_root="$4"
   local skills_root full_description tmp
@@ -173,14 +176,13 @@ _gstack_register_prune_stale_opencode_generated() {
 }
 
 _gstack_register_write_opencode_skills() {
-  local gstack_dir="$1" generated_dir runtime_root i skill_dir source_base name
+  local gstack_dir="$1" generated_dir i skill_dir source_base name
   local link_name skill_name rc=0
   generated_dir=$(_gstack_register_opencode_generated_skills_dir) || return 1
-  runtime_root="$(_gstack_register_opencode_skills_dir)/gstack" || return 1
   _gstack_register_mark_managed_dir "$generated_dir" || return 1
 
   _gstack_register_write_opencode_skill_md "$gstack_dir" "$generated_dir/gstack" \
-    "gstack" "$runtime_root" || rc=1
+    "gstack" "$gstack_dir" || rc=1
 
   _gstack_register_load_source_skills "$gstack_dir" || return 1
   for i in "${!_GSTACK_REGISTER_SOURCE_SKILL_DIRS[@]}"; do
@@ -199,7 +201,7 @@ _gstack_register_write_opencode_skills() {
       skill_name="$source_base"
     fi
     _gstack_register_write_opencode_skill_md "$skill_dir" "$generated_dir/$link_name" \
-      "$skill_name" "$runtime_root" || rc=1
+      "$skill_name" "$gstack_dir" || rc=1
   done
 
   _gstack_register_prune_stale_opencode_generated "$gstack_dir" "$generated_dir" || rc=1

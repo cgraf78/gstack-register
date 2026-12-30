@@ -63,6 +63,8 @@ Runs fixture QA checks when asked to validate the current behavior.
 Read `.claude/skills/review/TODOS-format.md`.
 Read `~/.claude/skills/review/checklist.md`.
 Run `~/.claude/skills/gstack/bin/gstack-config`.
+Read `$HOME/.claude/skills/gstack/qa/sections/steps.md` in full.
+Read `${HOME}/.claude/skills/gstack/references/shared.md` when asked.
 MD
 cat >"$gstack_dir/browse/SKILL.md" <<'MD'
 ---
@@ -86,6 +88,10 @@ printf 'template\n' >"$gstack_dir/qa/templates/default.md"
 printf 'reference\n' >"$gstack_dir/qa/references/default.md"
 printf 'hall of fame\n' >"$gstack_dir/plan-devex-review/dx-hall-of-fame.md"
 printf 'ethos\n' >"$gstack_dir/ETHOS.md"
+# Parts of a skill's text that upstream keeps in files of their own.
+mkdir -p "$gstack_dir/qa/sections" "$gstack_dir/references"
+printf 'steps\n' >"$gstack_dir/qa/sections/steps.md"
+printf 'shared\n' >"$gstack_dir/references/shared.md"
 printf 'browse\n' >"$fixture_home/.config/gstack-register/skills-exclude"
 
 cat >"$gstack_dir/setup" <<'SH'
@@ -184,10 +190,19 @@ _assert_not_contains "OpenCode: strips Claude-only trigger frontmatter" \
   "triggers:" "$opencode_qa"
 _assert_contains "OpenCode: preserves project-relative skill paths" \
   '.claude/skills/review/TODOS-format.md' "$opencode_qa"
-_assert_contains "OpenCode: rewrites global review paths to its runtime root" \
-  "$opencode_root/review/checklist.md" "$opencode_qa"
-_assert_contains "OpenCode: rewrites gstack runtime paths to its runtime root" \
-  "$opencode_root/bin/gstack-config" "$opencode_qa"
+_assert_contains "OpenCode: rewrites global review paths to the checkout" \
+  "$gstack_dir/review/checklist.md" "$opencode_qa"
+_assert_contains "OpenCode: rewrites gstack runtime paths to the checkout" \
+  "$gstack_dir/bin/gstack-config" "$opencode_qa"
+# Whatever upstream moves where, a skill must not name a file that is not there.
+opencode_named=0
+# shellcheck disable=SC2016 # The backticks are literal.
+while IFS= read -r named; do
+  opencode_named=$((opencode_named + 1))
+  _assert_file_exists "OpenCode: a file that a skill names exists: ${named#"$gstack_dir/"}" \
+    "$named"
+done < <(grep -oE '(Read|Run) `/[^`]+' <<<"$opencode_qa" | cut -d '`' -f 2)
+_assert_eq "OpenCode: every absolute path of the skill was checked" 4 "$opencode_named"
 _assert_file_exists "OpenCode: links a retained generated skill" \
   "$fixture_home/.config/opencode/skills/gstack-qa/SKILL.md"
 _assert_file_missing "OpenCode: honors the shared skill exclusion list" \

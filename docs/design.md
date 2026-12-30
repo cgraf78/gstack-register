@@ -22,7 +22,7 @@ must not learn that consumer's overlay, fleet, host, or policy-fragment model.
 
 The committed gstack checkout uses Claude-oriented skill content. Codex
 needs globally unique `gstack-*` names, while OpenCode requires a smaller
-frontmatter schema and a native runtime root. Grok has no upstream host, so the
+frontmatter schema. Grok has no upstream host, so the
 Claude-shaped bodies would tell it to call Claude tools, `--model "claude"`,
 `ExitPlanMode`, and `CLAUDE.md`. Linking the upstream files directly would
 either mutate the checkout or make each consumer reimplement the same
@@ -34,7 +34,9 @@ remain project-relative. Grok dests are rewritten copies of that shared tree,
 not links into it, so Claude/Codex never observe Grok tool names.
 OpenCode generation recovers routing text for its description, allowlists
 frontmatter, rewrites global skill paths, and omits the Codex wrapper so
-OpenCode cannot recursively invoke another agent.
+OpenCode cannot recursively invoke another agent. Every agent's `SKILL.md` names
+files in the checkout itself: a skill keeps parts of its text in files of its
+own, and upstream adds and moves those at will.
 
 No transform runs gstack `setup` or Bun. Upstream changes that affect generated
 host contracts must be reviewed here and covered by a synthetic fixture rather
