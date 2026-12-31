@@ -25,7 +25,8 @@
   names an agent as gone, and wrong names change nothing;
 - `gstack-failure-test` covers syncs in which one agent or one skill fails: all
   the others get their update, the failed one is named, and a later sync repairs
-  it;
+  it; also what a sync leaves that was stopped halfway, and links that must not
+  disappear during one;
 - `gstack-provenance-test` covers the generated `SKILLS.md` provenance index
   against the provider's own source scan, guard-shaped absolute runtime path
   rewrites, checkout relocation repair, index pruning and repair, and index

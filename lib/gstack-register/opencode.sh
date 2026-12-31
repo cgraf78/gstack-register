@@ -94,7 +94,7 @@ _gstack_register_write_opencode_skill_md() {
   full_description=$(_gstack_register_opencode_routing_description "$src/SKILL.md") || return 1
 
   if { [ -e "$dst" ] || [ -L "$dst" ]; } &&
-    ! _gstack_register_skill_dir_is_managed "$dst"; then
+    ! _gstack_register_skill_dir_is_managed "$dst" && ! rmdir "$dst" 2>/dev/null; then
     _gstack_register_warn \
       "gstack-register: warning: skipping unmanaged generated OpenCode skill at $dst"
     return 1
@@ -351,6 +351,9 @@ _gstack_register_link_opencode_skills() {
     [ -f "$skill_dir/SKILL.md" ] || continue
     link_name=$(basename "$skill_dir")
     dst="$skills_dir/$link_name"
+    if [ -L "$dst" ] && [ "$(readlink "$dst")" = "${skill_dir%/}" ]; then
+      continue
+    fi
     if { [ -e "$dst" ] || [ -L "$dst" ]; } &&
       ! _gstack_register_skill_dir_is_managed "$dst"; then
       _gstack_register_warn \
@@ -377,7 +380,7 @@ _gstack_register_opencode() {
   root="$skills_dir/gstack"
 
   if { [ -e "$root" ] || [ -L "$root" ]; } &&
-    ! _gstack_register_opencode_root_is_managed "$root"; then
+    ! _gstack_register_opencode_root_is_managed "$root" && ! rmdir "$root" 2>/dev/null; then
     _gstack_register_warn \
       "gstack-register: warning: preserving unmanaged OpenCode root at $root"
     manage_root=0

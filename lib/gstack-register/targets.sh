@@ -259,7 +259,8 @@ _gstack_register_unregister_generated_tree() {
   fi
   rm -f \
     "$(_gstack_register_managed_marker "$generated_dir")" \
-    "$(_gstack_register_legacy_managed_marker "$generated_dir")" || rc=1
+    "$(_gstack_register_legacy_managed_marker "$generated_dir")" \
+    "$generated_dir"/.SKILL.md.tmp.?????? || rc=1
   rmdir "$generated_dir" 2>/dev/null || true
   return "$rc"
 }
