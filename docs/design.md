@@ -148,7 +148,13 @@ The source fingerprint includes every registrable `SKILL.md`, runtime asset,
 agent availability state, and the exclusion-file and Grok-allowlist checksums.
 The target fingerprint includes each expected agent link, generated file,
 marker, and unexpected managed child. A cache entry also stores mtime watch
-records for the relevant sources, outputs, and parent directories.
+records for the relevant sources, outputs, and parent directories, and the
+places that the run used: a warm sync with another `HOME`, XDG root, checkout, or
+policy file is a full one, although every path that the cache names is unchanged.
+
+A full sync takes the source fingerprint before it reads the first skill and
+again at the end. If they differ, the checkout changed in between, no cache is
+written, and the next sync does a full pass.
 
 An agent's state is present, gone, or out of sight. Only the caller can say that
 an agent is gone, because a missing command may only mean a shorter `PATH`. A

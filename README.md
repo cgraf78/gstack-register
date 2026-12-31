@@ -186,7 +186,8 @@ The registration cache lives at
 `$HOME/.cache`. It fingerprints every input and expected output, then uses a
 watched mtime inventory to avoid rescanning unchanged trees. Missing targets,
 source changes, exclusions, the Grok allowlist, a new or gone agent, stale
-managed targets, and runtime-asset changes all force a full repair pass.
+managed targets, runtime-asset changes, and other folders than the last sync used
+all force a full repair pass.
 
 ## Migration and cleanup
 

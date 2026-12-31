@@ -37,7 +37,7 @@ _gstack_register_cache_home() {
 _gstack_register_override_path() {
   local variable="$1" value="$2"
   case "$value" in
-    /*) printf '%s\n' "$value" ;;
+    /*) printf '%s\n' "${value%/}" ;;
     *)
       printf 'gstack-register: %s must be an absolute path\n' "$variable" >&2
       return 1

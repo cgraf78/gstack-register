@@ -51,6 +51,10 @@ real_awk=$(PATH="$fixture_tools" command -v awk) || exit 1
 printf '#!%s\n' "$fixture_tools/bash" >"$agent_bin/awk"
 cat >>"$agent_bin/awk" <<SH
 for last; do :; done
+if [ -e "\$HOME/change-now" ] && [ "\$last" = "\$HOME/gstack/review/SKILL.md" ]; then
+  . "\$HOME/change-now"
+  rm "\$HOME/change-now"
+fi
 [ ! -e "\$HOME/bad-skill" ] || [ "\$last" != "\$(cat "\$HOME/bad-skill")" ] || exit 1
 exec "$real_awk" "\$@"
 SH
@@ -90,7 +94,7 @@ _update_source() {
 }
 
 _sync() {
-  env -i HOME="$home" PATH="$agent_bin:$fixture_tools" \
+  env -i HOME="$home" PATH="$agent_bin:$fixture_tools" "$@" \
     GSTACK_REGISTER_MUSE_FOLLOWS_HOME=1 GSTACK_REGISTER_SOURCE_DIR="$gstack_dir" \
     bash "$repo_root/bin/gstack-register" sync 2>&1
 }
@@ -247,5 +251,62 @@ _update_source
 _sync >/dev/null
 _assert_not_contains "links in place stay: gstack-qa" gstack-qa "$(cat "$home/ln.log")"
 _assert_contains "links in place stay: the new skill gets one" gstack-ship "$(cat "$home/ln.log")"
+
+# The checkout changes after a sync read the changed skill and before it ends.
+_new_home changed-meanwhile
+sleep 1
+_write_skill review 'second version'
+cat >"$home/change-now" <<SH
+printf -- '---\nname: qa\ndescription: qa checks.\n---\nsecond version\n' >"$gstack_dir/qa/SKILL.md"
+SH
+_sync >/dev/null
+_assert_eq "changed during a sync: the sync succeeds" 0 "$?"
+_assert_file_missing "changed during a sync: it did change" "$home/change-now"
+_assert_not_contains "changed during a sync: the next one does not call that current" \
+  'registration current' "$(_sync)"
+for agent in $agents; do
+  _assert_eq "changed during a sync: $agent gets the change" \
+    'qa:second review:second ship:none ' "$(_seen_by "$agent")"
+done
+_assert_contains "changed during a sync: then nothing is left to do" \
+  'registration current' "$(_sync)"
+
+# A sync that is told to use other folders. All of them are older than the cache.
+_new_home places
+first=$gstack_dir
+gstack_dir="$home/othér"
+cp -R "$first" "$gstack_dir"
+_write_skill qa 'second version'
+printf 'review\n' >"$home/exclude"
+mkdir -p "$home/data" "$home/config"
+gstack_dir=$first
+sleep 1
+rm "$home/.cache/gstack-register/registration-v1"
+_sync >/dev/null
+_assert_contains "same places: nothing is left to do" 'registration current' "$(_sync)"
+_assert_contains "same places, but named: nothing is left to do" 'registration current' \
+  "$(_sync XDG_DATA_HOME="$home/.local/share" XDG_CONFIG_HOME="$home/.config")"
+_assert_contains "same policy files, but named: nothing is left to do" 'registration current' \
+  "$(_sync GSTACK_REGISTER_SKILL_EXCLUDE_FILE="$home/.config/gstack-register/skills-exclude" \
+    GSTACK_REGISTER_SKILL_GROK_ALLOW_FILE="$home/.config/gstack-register/skills-grok-allow")"
+gstack_dir="$first/"
+_assert_contains "same checkout with a slash: nothing is left to do" 'registration current' "$(_sync)"
+gstack_dir="$home/othér"
+_sync >/dev/null
+_assert_eq "another checkout: its skills are registered" \
+  'qa:second review:first ship:none ' "$(_seen_by claude)"
+# Bash quotes such a name in another way in each of the two locales.
+_assert_contains "same places in another locale: nothing is left to do" 'registration current' \
+  "$(_sync LC_ALL=en_US.UTF-8)"
+_sync GSTACK_REGISTER_SKILL_EXCLUDE_FILE="$home/exclude" >/dev/null
+_assert_eq "another exclusion file: it counts" \
+  'qa:second review:none ship:none ' "$(_seen_by claude)"
+# Links into the old data folder are not replaced, because nothing says any more
+# that they are ours, but the sync must not call that current.
+_assert_contains "another data folder: the sync names what is in the way" \
+  'skipping unmanaged' "$(_sync XDG_DATA_HOME="$home/data")"
+_sync XDG_CONFIG_HOME="$home/config" >/dev/null
+_assert_file_exists "another configuration folder: OpenCode has its skills there" \
+  "$home/config/opencode/skills/gstack-qa/SKILL.md"
 
 _test_summary
