@@ -1,0 +1,203 @@
+#!/usr/bin/env bash
+# Syncs in which something fails: the rest still gets its update, and a later
+# sync repairs what is left.
+#
+# shellcheck disable=SC1091
+
+# shellcheck source=lib/clean-env.sh
+. "$(dirname "$0")/lib/clean-env.sh" || exit 1
+
+set -u
+
+repo_root=$(CDPATH='' cd "${BASH_SOURCE[0]%/*}/.." && pwd -P) || exit 1
+# shellcheck source=lib/test.sh
+. "$repo_root/test/lib/test.sh"
+
+agents='claude codex muse opencode grok pi'
+work=$(_tmpdir)
+agent_bin=$(_mock_bin)
+fixture_tools=$(_fixture_tools) || exit 1
+
+# Android has no /usr/bin/env, and Termux only makes up for it with a variable
+# that the clean environment of _sync drops.
+for agent in codex opencode grok pi; do
+  printf '#!%s\nexit 0\n' "$fixture_tools/bash" >"$agent_bin/$agent"
+done
+printf '#!%s\n' "$fixture_tools/bash" >"$agent_bin/muse"
+cat >>"$agent_bin/muse" <<'SH'
+skills_dir="$HOME/.config/muse/skills"
+[ ! -e "$HOME/muse-is-broken" ] || {
+  printf 'muse: update required\n' >&2
+  exit 1
+}
+case "$1 ${2:-}" in
+  'skills list')
+    for skill in "$skills_dir"/gstack-*/; do
+      [ -f "$skill/SKILL.md" ] || continue
+      skill=${skill%/}
+      printf '%s user\n' "${skill##*/}"
+    done
+    ;;
+  'skills install')
+    mkdir -p "$skills_dir/${4##*/}"
+    cp "$4/SKILL.md" "$4/.gstack-register-managed" "$skills_dir/${4##*/}/"
+    ;;
+  'skills uninstall') rm -rf "$skills_dir/${3:?}" ;;
+esac
+SH
+# A skill file that cannot be transformed. A file without read permission would
+# not stop root.
+real_awk=$(PATH="$fixture_tools" command -v awk) || exit 1
+printf '#!%s\n' "$fixture_tools/bash" >"$agent_bin/awk"
+cat >>"$agent_bin/awk" <<SH
+for last; do :; done
+[ ! -e "\$HOME/bad-skill" ] || [ "\$last" != "\$(cat "\$HOME/bad-skill")" ] || exit 1
+exec "$real_awk" "\$@"
+SH
+chmod +x "$agent_bin"/*
+
+# Args: $1 = skill, $2 = text
+_write_skill() {
+  mkdir -p "$gstack_dir/$1"
+  printf -- '---\nname: %s\ndescription: %s\n---\n%s\n' "$1" "$1 checks." "$2" \
+    >"$gstack_dir/$1/SKILL.md"
+}
+
+# Start over with a home in which every agent has the first version.
+_new_home() {
+  home="$work/$1"
+  gstack_dir="$home/gstack"
+  mkdir -p "$gstack_dir"
+  printf -- '---\nname: gstack\ndescription: Root.\n---\n' >"$gstack_dir/SKILL.md"
+  _write_skill qa 'first version'
+  _write_skill review 'first version'
+  _sync >/dev/null || _fail "$1: the first sync succeeds"
+}
+
+# Upstream changes one skill, adds one, and drops one.
+_update_source() {
+  # The provider compares file times, which can have a resolution of a second.
+  sleep 1
+  _write_skill qa 'second version'
+  _write_skill ship 'second version'
+  rm -r "$gstack_dir/review"
+}
+
+_sync() {
+  env -i HOME="$home" PATH="$agent_bin:$fixture_tools" \
+    GSTACK_REGISTER_MUSE_FOLLOWS_HOME=1 GSTACK_REGISTER_SOURCE_DIR="$gstack_dir" \
+    bash "$repo_root/bin/gstack-register" sync 2>&1
+}
+
+_skills_dir() {
+  case "$1" in
+    claude) REPLY="$home/.claude/skills" ;;
+    codex) REPLY="$home/.codex/skills" ;;
+    muse) REPLY="$home/.config/muse/skills" ;;
+    opencode) REPLY="$home/.config/opencode/skills" ;;
+    grok) REPLY="$home/.grok/skills" ;;
+    pi) REPLY="$home/.pi/agent/skills" ;;
+  esac
+}
+
+# Print what an agent finds of the three skills.
+_seen_by() {
+  local skill
+  _skills_dir "$1"
+  for skill in qa review ship; do
+    if [[ ! -e "$REPLY/gstack-$skill" ]]; then
+      printf '%s:none ' "$skill"
+    elif grep -q 'second version' "$REPLY/gstack-$skill/SKILL.md" 2>/dev/null; then
+      printf '%s:second ' "$skill"
+    elif grep -q 'first version' "$REPLY/gstack-$skill/SKILL.md" 2>/dev/null; then
+      printf '%s:first ' "$skill"
+    else
+      printf '%s:empty ' "$skill"
+    fi
+  done
+}
+updated='qa:second review:none ship:second '
+
+for broken in $agents; do
+  _new_home "$broken"
+  _update_source
+  _skills_dir "$broken"
+  broken_dir=$REPLY
+  if [[ "$broken" == muse ]]; then
+    : >"$home/muse-is-broken"
+  else
+    # A file in the place of the folder stops root, too.
+    mv "$broken_dir" "$broken_dir.away"
+    : >"$broken_dir"
+  fi
+
+  output=$(_sync)
+  _assert_eq "$broken fails: the sync says so" 1 "$?"
+  _assert_contains "$broken fails: the message names it alone" \
+    "failed for: $broken;" "$output"
+  for agent in $agents; do
+    [[ "$agent" != "$broken" ]] || continue
+    _assert_eq "$broken fails: $agent gets the update" "$updated" "$(_seen_by "$agent")"
+  done
+  _sync >/dev/null
+  _assert_eq "$broken fails: the next sync tries again" 1 "$?"
+
+  if [[ "$broken" == muse ]]; then
+    rm "$home/muse-is-broken"
+  else
+    rm "$broken_dir"
+    mv "$broken_dir.away" "$broken_dir"
+  fi
+  _sync >/dev/null
+  _assert_eq "$broken works again: the sync succeeds" 0 "$?"
+  _assert_eq "$broken works again: it gets the update" "$updated" "$(_seen_by "$broken")"
+  _assert_contains "$broken works again: then nothing is left to do" \
+    'registration current' "$(_sync)"
+done
+
+# One skill that cannot be generated leaves the others and all agents alone.
+_new_home bad-skill
+_update_source
+printf '%s\n' "$gstack_dir/qa/SKILL.md" >"$home/bad-skill"
+_sync >/dev/null
+_assert_eq "bad skill: the sync says so" 1 "$?"
+for agent in $agents; do
+  _assert_eq "bad skill: $agent gets the others and keeps the old one" \
+    'qa:first review:none ship:second ' "$(_seen_by "$agent")"
+done
+rm "$home/bad-skill"
+_sync >/dev/null
+_assert_eq "bad skill repaired: the sync succeeds" 0 "$?"
+for agent in $agents; do
+  _assert_eq "bad skill repaired: $agent gets it" "$updated" "$(_seen_by "$agent")"
+done
+
+# A new skill that cannot be generated: no agent gets an empty one.
+_new_home bad-new-skill
+_update_source
+printf '%s\n' "$gstack_dir/ship/SKILL.md" >"$home/bad-skill"
+output=$(_sync)
+_assert_contains "bad new skill: every agent that lacks it is named" \
+  'failed for: generated-skills claude codex muse opencode grok pi;' "$output"
+for agent in $agents; do
+  _assert_eq "bad new skill: $agent gets the others" \
+    'qa:second review:none ship:none ' "$(_seen_by "$agent")"
+  _skills_dir "$agent"
+  _assert_eq "bad new skill: $agent has no link to nothing" "" \
+    "$(readlink "$REPLY/gstack-ship")"
+done
+
+# OpenCode still has the links of an earlier layout, and one skill cannot be
+# generated in the new one.
+_new_home bad-takeover
+old="$home/.gstack/dotfiles-opencode-skills"
+mkdir -p "$old"
+mv "$home/.local/share/gstack-register/opencode-skills/gstack-qa" "$old/"
+ln -sfn "$old/gstack-qa" "$home/.config/opencode/skills/gstack-qa"
+_update_source
+printf '%s\n' "$gstack_dir/qa/SKILL.md" >"$home/bad-skill"
+_sync >/dev/null
+_assert_eq "bad skill in a takeover: OpenCode keeps the old one" \
+  'qa:first review:none ship:second ' "$(_seen_by opencode)"
+
+_test_summary

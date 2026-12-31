@@ -28,7 +28,7 @@ _GSTACK_REGISTER_LIB_DIR="${_GSTACK_REGISTER_LIB_DIR:-$(_gstack_register_module_
 . "$_GSTACK_REGISTER_LIB_DIR/cache.sh"
 
 gstack_register_sync() {
-  local gstack_dir stamp agent
+  local gstack_dir stamp agent rc failed=''
   gstack_dir=$(gstack_register_source_dir) || return 1
 
   [[ -d "$gstack_dir" ]] || return 0
@@ -56,22 +56,32 @@ gstack_register_sync() {
   _gstack_register_reset_source_cache
   _gstack_register_migrate_state_dir "$gstack_dir" || return 1
   _gstack_register_load_source_skills "$gstack_dir" || return 1
-  _gstack_register_write_generated_skills "$gstack_dir" || return 1
+  # A skill or an agent that fails must not keep the others from their update: it
+  # can fail on every sync for days, for example a CLI that wants an update of
+  # its own first.
+  _gstack_register_write_generated_skills "$gstack_dir" || failed=' generated-skills'
 
   # Generated skills rewrite legacy Claude runtime paths to the checkout, so no
   # agent needs a global ~/.claude/skills/gstack compatibility root.
   for agent in claude codex muse opencode grok pi; do
+    rc=0
     _gstack_register_agent_action "$agent"
     case "$REPLY" in
-      register) "_gstack_register_$agent" "$gstack_dir" || return 1 ;;
+      register) "_gstack_register_$agent" "$gstack_dir" || rc=1 ;;
       remove)
-        "_gstack_register_unregister_$agent" "$gstack_dir" || return 1
+        "_gstack_register_unregister_$agent" "$gstack_dir" || rc=1
         # An empty directory would still look like an installed Claude.
         [[ "$agent" != claude || "${GSTACK_REGISTER_CLAUDE:-yes}" != no ]] ||
           rmdir "$(_gstack_register_claude_skills_dir)" 2>/dev/null || true
         ;;
     esac
+    ((rc == 0)) || failed+=" $agent"
   done
+  # Without a new cache the next sync tries everything again.
+  if [[ -n "$failed" ]]; then
+    _gstack_register_warn "gstack-register: failed for:$failed; the next sync tries again"
+    return 1
+  fi
 
   # The cache is an optimization. A failed cache write must not turn a correct
   # registration into a failed installation; the next sync simply recomputes.

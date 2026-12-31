@@ -11,7 +11,8 @@ _gstack_register_link_generated_skill() {
   local name="$1" dst="$2" src
   src="$(_gstack_register_generated_skills_dir)/$name"
 
-  if [ ! -d "$src" ]; then
+  # The folder alone is what a skill leaves that could not be generated.
+  if [ ! -f "$src/SKILL.md" ]; then
     _gstack_register_warn "    warning: generated gstack skill missing at $src"
     return 1
   fi

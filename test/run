@@ -14,6 +14,7 @@ for suite in \
   test/gstack-agents-test \
   test/gstack-ownership-test \
   test/gstack-unseen-test \
+  test/gstack-failure-test \
   test/gstack-provenance-test \
   test/install-test; do
   printf '=== %s ===\n' "${suite##*/}"
