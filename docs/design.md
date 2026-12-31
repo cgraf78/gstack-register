@@ -130,6 +130,13 @@ root again.
 The generated trees in the data root are not a place for user content: a sync
 repairs any marked directory there, whatever is in its `SKILL.md`.
 
+A run can be stopped at any point. What it leaves must not look like the user's
+to the next one: where a skill folder of ours belongs, an empty folder without a
+marker is replaced, and temporary files of the shared tree are written beside
+the skill folders, because Muse copies a folder with everything in it. A link
+that is right stays untouched, so that an agent that starts during a sync finds
+all its skills.
+
 Takeover ordering is transactional at the tree level: generate new XDG data,
 relink every managed target, validate the registration pass, and only then
 remove recognized legacy generated roots and record completion. A missing

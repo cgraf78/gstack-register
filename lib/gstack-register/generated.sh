@@ -16,6 +16,10 @@ _gstack_register_link_generated_skill() {
     _gstack_register_warn "    warning: generated gstack skill missing at $src"
     return 1
   fi
+  # An agent that starts during a sync must not miss a skill that is in place.
+  if [ -L "$dst" ] && [ "$(readlink "$dst")" = "$src" ]; then
+    return 0
+  fi
 
   if { [ -e "$dst" ] || [ -L "$dst" ]; } && ! _gstack_register_skill_dir_is_managed "$dst"; then
     _gstack_register_warn "    warning: skipping unmanaged skill at $dst"
@@ -54,9 +58,11 @@ _gstack_register_generated_skill_current() {
 }
 
 _gstack_register_write_skill_md() {
-  local src="$1" dst="$2" name="$3" runtime_root="${4:-}" tmp
+  local src="$1" dst="$2" name="$3" runtime_root="${4:-}" tmp leftover
   [ -n "$runtime_root" ] || runtime_root=$(gstack_register_source_dir) || return 1
-  if [ -e "$dst" ] && ! _gstack_register_skill_dir_is_managed "$dst"; then
+  # An empty folder is what a run left that was stopped before it wrote the marker.
+  if [ -e "$dst" ] && ! _gstack_register_skill_dir_is_managed "$dst" &&
+    ! rmdir "$dst" 2>/dev/null; then
     _gstack_register_warn "    warning: skipping unmanaged skill at $dst"
     return 0
   fi
@@ -65,11 +71,16 @@ _gstack_register_write_skill_md() {
   fi
   mkdir -p "$dst"
   _gstack_register_mark_managed_dir "$dst"
+  # Muse gets a copy of the whole folder and would keep these for good. Earlier
+  # versions wrote them here.
+  for leftover in "$dst"/SKILL.md.tmp.??????; do
+    [ ! -e "$leftover" ] || rm -f "$leftover"
+  done
   if _gstack_register_generated_skill_current "$src" "$dst" "$name"; then
     return 0
   fi
 
-  _gstack_register_sibling_tmp_for "$dst/SKILL.md" || return 1
+  _gstack_register_sibling_tmp_for "${dst%/*}/.SKILL.md" || return 1
   tmp="$REPLY"
   awk -v new_name="$name" -v source="$src/SKILL.md" -v runtime_root="$runtime_root" \
     -v generator="$_GSTACK_REGISTER_GENERATED_SKILL_VERSION" '
@@ -169,7 +180,8 @@ _gstack_register_write_grok_skill() {
     return 1
   fi
 
-  if { [ -e "$dst" ] || [ -L "$dst" ]; } && ! _gstack_register_skill_dir_is_managed "$dst"; then
+  if { [ -e "$dst" ] || [ -L "$dst" ]; } &&
+    ! _gstack_register_skill_dir_is_managed "$dst" && ! rmdir "$dst" 2>/dev/null; then
     _gstack_register_warn "    warning: skipping unmanaged skill at $dst"
     return 0
   fi

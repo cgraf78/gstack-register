@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Syncs in which something fails: the rest still gets its update, and a later
-# sync repairs what is left.
+# Syncs in which something fails or that were stopped halfway: the rest still gets
+# its update, and a later sync repairs what is left.
 #
 # shellcheck disable=SC1091
 
@@ -39,8 +39,8 @@ case "$1 ${2:-}" in
     done
     ;;
   'skills install')
-    mkdir -p "$skills_dir/${4##*/}"
-    cp "$4/SKILL.md" "$4/.gstack-register-managed" "$skills_dir/${4##*/}/"
+    rm -rf "$skills_dir/${4##*/}"
+    cp -R "$4" "$skills_dir/${4##*/}"
     ;;
   'skills uninstall') rm -rf "$skills_dir/${3:?}" ;;
 esac
@@ -53,6 +53,12 @@ cat >>"$agent_bin/awk" <<SH
 for last; do :; done
 [ ! -e "\$HOME/bad-skill" ] || [ "\$last" != "\$(cat "\$HOME/bad-skill")" ] || exit 1
 exec "$real_awk" "\$@"
+SH
+real_ln=$(PATH="$fixture_tools" command -v ln) || exit 1
+printf '#!%s\n' "$fixture_tools/bash" >"$agent_bin/ln"
+cat >>"$agent_bin/ln" <<SH
+printf '%s\n' "\$*" >>"\$HOME/ln.log"
+exec "$real_ln" "\$@"
 SH
 chmod +x "$agent_bin"/*
 
@@ -199,5 +205,47 @@ printf '%s\n' "$gstack_dir/qa/SKILL.md" >"$home/bad-skill"
 _sync >/dev/null
 _assert_eq "bad skill in a takeover: OpenCode keeps the old one" \
   'qa:first review:none ship:second ' "$(_seen_by opencode)"
+
+# A run that was stopped after it made a folder and before it wrote the marker.
+_new_home stopped
+_update_source
+generated="$home/.local/share/gstack-register"
+mkdir "$generated/skills/gstack-ship" "$generated/opencode-skills/gstack-ship" \
+  "$home/.grok/skills/gstack-ship"
+rm -r "$home/.config/opencode/skills/gstack"
+mkdir "$home/.config/opencode/skills/gstack"
+output=$(_sync)
+_assert_eq "stopped before the marker: the next sync succeeds" 0 "$?"
+_assert_not_contains "stopped before the marker: nothing counts as the user's" \
+  'unmanaged' "$output"
+for agent in $agents; do
+  _assert_eq "stopped before the marker: $agent gets the update" "$updated" "$(_seen_by "$agent")"
+done
+_assert_file_exists "stopped before the marker: OpenCode has its root router" \
+  "$home/.config/opencode/skills/gstack/SKILL.md"
+
+# A run that was stopped while it wrote a skill. Muse copies the whole folder, and
+# would count the rest as a file of the user from then on.
+_new_home stopped-writing
+: >"$home/.local/share/gstack-register/skills/gstack-qa/SKILL.md.tmp.a1B2c3"
+_update_source
+_sync >/dev/null
+_assert_eq "stopped while writing: Muse gets no rest of it" \
+  '.gstack-register-managed SKILL.md ' \
+  "$(cd "$home/.config/muse/skills/gstack-qa" && printf '%s ' .[!.]* *)"
+sleep 1
+_write_skill qa 'third version'
+_sync >/dev/null
+_assert_contains "stopped while writing: Muse gets the update after that, too" \
+  'third version' "$(cat "$home/.config/muse/skills/gstack-qa/SKILL.md")"
+
+# Links that are right are not made again: in between, an agent that starts would
+# not find the skill.
+_new_home links
+_update_source
+: >"$home/ln.log"
+_sync >/dev/null
+_assert_not_contains "links in place stay: gstack-qa" gstack-qa "$(cat "$home/ln.log")"
+_assert_contains "links in place stay: the new skill gets one" gstack-ship "$(cat "$home/ln.log")"
 
 _test_summary

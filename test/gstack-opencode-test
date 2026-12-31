@@ -292,6 +292,8 @@ chmod +x "$mock_bin/ln"
 hash -r
 sleep 1
 printf '\nforced refresh\n' >>"$gstack_dir/qa/SKILL.md"
+# A link that is right would not be made again.
+rm -f "$fixture_home/.config/opencode/skills/gstack-qa"
 if gstack_register_sync; then
   _fail "OpenCode: a partial skill-link failure fails registration"
 else
