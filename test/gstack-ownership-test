@@ -91,13 +91,18 @@ _skill() {
 
 # What a user can have in DIR that looks like ours. KEPT names all of it.
 _add_user_skills() {
-  kept='mentions template connect linked mixed renamed edited gstack-mine gstack-draft gstack-notes gstack-hidden SKILLS.md skills'
+  kept='mentions template connect linked mixed renamed edited gstack-mine gstack-draft gstack-notes gstack-hidden gstack-alias gstack-own gstack-prose SKILLS.md skills'
   _skill "$dir/mentions" mentions "Compare with ~/.local/share/garrytan/gstack/qa."
   _skill "$dir/template" template $'<!-- AUTO-GENERATED from SKILL.md.tmpl -->\nRun ~/.claude/skills/gstack/bin/tool.'
   ln -s "$generated/gstack-qa" "$dir/connect"
   ln -s "$gstack_dir/qa" "$dir/linked"
   ln -s "$generated/SKILLS.md" "$dir/SKILLS.md"
   ln -s "$generated" "$dir/skills"
+  # Links and a skill of theirs that have one of our names, but nothing else of ours.
+  ln -s "$generated/gstack-qa" "$dir/gstack-alias"
+  _skill "$home/elsewhere/gstack-own" gstack-own
+  ln -s "$home/elsewhere/gstack-own" "$dir/gstack-own"
+  _skill "$dir/gstack-prose" gstack-prose "Compare with $gstack_dir/qa/SKILL.md."
   mkdir "$dir/mixed"
   ln -s "$gstack_dir/qa/SKILL.md" "$dir/mixed/SKILL.md"
   printf 'mine\n' >"$dir/mixed/notes.md"
@@ -228,6 +233,89 @@ for command in sync uninstall; do
   done
 done
 
+# A skill or link of the user that had the name of one of ours before we came.
+for kind in skill link; do
+  home="$work/own-$kind"
+  _skill "$home/elsewhere/gstack-qa" gstack-qa
+  for agent in claude codex muse opencode grok pi; do
+    _skills_dir "$agent"
+    mkdir -p "$dir"
+    if [[ "$kind" == skill ]]; then
+      _skill "$dir/gstack-qa" gstack-qa
+    else
+      ln -s "$home/elsewhere/gstack-qa" "$dir/gstack-qa"
+    fi
+  done
+  for command in sync uninstall; do
+    out=$(_run "$command")
+    _assert_exit "a $kind of the user with our name, $command: succeeds" 0 "$?"
+    for agent in claude codex muse opencode grok pi; do
+      _skills_dir "$agent"
+      if [[ "$kind" == skill ]]; then
+        _assert_eq "a skill of the user with our name, $command: $agent's stays" \
+          "gstack-qa/ gstack-qa/SKILL.md $(cksum <"$home/elsewhere/gstack-qa/SKILL.md") " \
+          "$(_state gstack-qa | tr '\n' ' ')"
+      else
+        _assert_eq "a link of the user with our name, $command: $agent's stays" \
+          "gstack-qa -> $home/elsewhere/gstack-qa" "$(_state gstack-qa)"
+      fi
+      _assert_contains "a $kind of the user with our name, $command: $agent's is named" "$dir" "$out"
+    done
+  done
+done
+
+# --- a step that fails --------------------------------------------------------
+# Let COMMAND fail when its last argument is like PATTERN.
+_break() {
+  printf '#!%s\n' "$fixture_tools/bash" >"$agent_bin/$1"
+  cat >>"$agent_bin/$1" <<SH
+for last; do :; done
+case "\$last" in $2) exit 1 ;; esac
+exec "$fixture_tools/$1" "\$@"
+SH
+  chmod +x "$agent_bin/$1"
+}
+
+# A failure must be reported and must not be remembered as done.
+home="$work/fails"
+mkdir "$home"
+_run sync >/dev/null
+for step in 'ln */.codex/skills/gstack-qa' 'mv */gstack-register/skills/gstack-qa/SKILL.md' \
+  'mv */opencode-skills/gstack-qa/SKILL.md'; do
+  printf 'Text after: %s\n' "$step" >>"$gstack_dir/qa/SKILL.md"
+  _break "${step%% *}" "${step#* }"
+  # A link that is right already is not made again.
+  [[ "$step" != ln* ]] || rm "$home/.codex/skills/gstack-qa"
+  _run sync >/dev/null
+  _assert_exit "$step fails: so does the sync" 1 "$?"
+  rm "$agent_bin/${step%% *}"
+  _run sync >/dev/null
+  _assert_exit "$step fails: the next sync succeeds" 0 "$?"
+  for agent in claude codex muse opencode grok pi; do
+    _skills_dir "$agent"
+    _assert_contains "$step fails: then $agent gets the change" "Text after: $step" \
+      "$(cat "$dir/gstack-qa/SKILL.md")"
+  done
+done
+_skills_dir codex
+_skill "$dir/gstack-old" gstack-old
+: >"$dir/gstack-old/.gstack-register-managed"
+_break rm '*/.codex/skills/gstack-old'
+_run sync >/dev/null
+_assert_exit "a stale skill cannot be removed: the sync fails" 1 "$?"
+_break rm '*/.codex/skills/gstack-*'
+_run uninstall >/dev/null
+_assert_exit "a skill cannot be removed: the uninstall fails" 1 "$?"
+rm "$agent_bin/rm"
+for agent in claude muse opencode grok pi; do
+  _skills_dir "$agent"
+  _assert_eq "a skill cannot be removed: the uninstall cleans $agent" "" "$(ls "$dir")"
+done
+_run uninstall >/dev/null
+_assert_exit "a skill cannot be removed: the next uninstall succeeds" 0 "$?"
+_skills_dir codex
+_assert_eq "a skill cannot be removed: the next uninstall cleans Codex" "" "$(ls "$dir")"
+
 # Grok's skills are files of ours, which the user can replace by a link.
 _skills_dir grok
 _skill "$home/elsewhere" gstack-qa
@@ -285,6 +373,20 @@ for choice in no keep; do
   _assert_exit "Claude's skills are not wanted, $choice: succeeds" 0 "$?"
   _assert_eq "Claude's skills are not wanted, $choice: only the user's folder is there" gstack-notes "$(ls "$dir")"
 done
+
+# An older version linked Grok to the shared skills. Grok's text must not get there.
+home="$work/grok-link"
+generated="$home/.local/share/gstack-register/skills"
+mkdir "$home"
+_run sync >/dev/null
+_skills_dir grok
+rm -r "${dir:?}/gstack-qa"
+ln -s "$generated/gstack-qa" "$dir/gstack-qa"
+before=$(cat "$generated/gstack-qa/SKILL.md")
+_run sync >/dev/null
+_assert_eq "Grok, a link of an older version: the shared skill stays" "$before" "$(cat "$generated/gstack-qa/SKILL.md")"
+_assert_contains "Grok, a link of an older version: it gets its own copy" "gstack-register-grok-skill" \
+  "$(cat "$dir/gstack-qa/SKILL.md")"
 
 # Our own copies are repaired, whatever happened to them.
 home="$work/repair"
@@ -418,6 +520,23 @@ done
 
 _run sync >/dev/null
 _assert_file_exists "OpenCode root, a later sync: the assets are back" "$root/review/checklist.md"
+
+# A hidden file, or a link of the user that ends like an asset, is all there is.
+for own in .draft review/greptile-triage.md; do
+  home="$work/opencode-root-${own##*/}"
+  _skill "$home/elsewhere/review" review
+  : >"$home/elsewhere/review/greptile-triage.md"
+  _run sync >/dev/null
+  _skills_dir opencode
+  ln -s "$home/elsewhere/review/greptile-triage.md" "$dir/gstack/$own"
+  for command in sync uninstall; do
+    out=$(_run "$command")
+    _assert_eq "OpenCode root, only $own, $command: it stays" \
+      "$home/elsewhere/review/greptile-triage.md" "$(readlink "$dir/gstack/$own")"
+  done
+  _assert_contains "OpenCode root, only $own, uninstall: it is named" " ${own%%/*}" \
+    "$(grep -F "kept in $dir/gstack," <<<"$out")"
+done
 
 # Another checkout and another data folder: the links follow, although the old
 # ones are still there.

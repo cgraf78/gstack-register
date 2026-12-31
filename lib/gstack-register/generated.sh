@@ -85,7 +85,8 @@ _gstack_register_write_skill_md() {
   awk -v new_name="$name" -v source="$src/SKILL.md" -v runtime_root="$runtime_root" \
     -v generator="$_GSTACK_REGISTER_GENERATED_SKILL_VERSION" '
     function yaml_double_quote(value) {
-      gsub(/\\/, "\\\\", value)
+      # Each awk reads a run of backslashes in the new text in its own way.
+      gsub(/\\/, "&&", value)
       gsub(/"/, "\\\"", value)
       return "\"" value "\""
     }

@@ -263,6 +263,14 @@ if _gstack_register_files_equal "$work/eq-a" "$work/diff-b"; then
 else
   _pass "files_equal: differing files compare unequal"
 fi
+no_cmp=$(_mock_bin)
+ln -s "$(type -P cksum)" "$no_cmp/cksum"
+_assert_eq "files_equal: without cmp, only identical files compare equal" "same" \
+  "$(
+    PATH=$no_cmp
+    _gstack_register_files_equal "$work/eq-a" "$work/eq-b" && printf same
+    _gstack_register_files_equal "$work/eq-a" "$work/diff-b" && printf different
+  )"
 if _gstack_register_files_equal "$work/eq-a" "$work/absent"; then
   _fail "files_equal: missing file never compares equal"
 else

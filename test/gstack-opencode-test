@@ -232,6 +232,9 @@ _assert_file_exists "OpenCode: links QA templates" \
   "$opencode_root/qa/templates/default.md"
 _assert_file_exists "OpenCode: links QA references" \
   "$opencode_root/qa/references/default.md"
+_assert_file_exists "OpenCode: links the browser" "$opencode_root/browse/dist/browse"
+_assert_file_exists "OpenCode: links the browser's helpers" "$opencode_root/browse/bin/helper"
+_assert_file_exists "OpenCode: links ETHOS.md" "$opencode_root/ETHOS.md"
 _assert_file_exists "OpenCode: links the DX reference" \
   "$opencode_root/plan-devex-review/dx-hall-of-fame.md"
 
@@ -267,6 +270,21 @@ _assert_contains "OpenCode cache: a source skill update refreshes OpenCode" \
   "$(cat "$fixture_home/.config/opencode/skills/gstack-qa/SKILL.md" 2>/dev/null)"
 _assert_eq "OpenCode cache: source refresh still does not invoke Bun" \
   "" "$(cat "$bun_log" 2>/dev/null)"
+
+# The router is made of the checkout's own SKILL.md.
+printf 'New text of the router.\n' >>"$gstack_dir/SKILL.md"
+gstack_register_sync
+_assert_contains "OpenCode cache: a changed root skill refreshes the router" \
+  "New text of the router." "$(cat "$opencode_root/SKILL.md")"
+
+mkdir "$gstack_dir/brief"
+printf -- '---\nname: brief\n---\n' >"$gstack_dir/brief/SKILL.md"
+gstack_register_sync
+_assert_file_exists "OpenCode: gets a new skill" "$fixture_home/.config/opencode/skills/gstack-brief/SKILL.md"
+rm -r "$gstack_dir/brief"
+gstack_register_sync
+_assert_path_missing "OpenCode: loses a skill that upstream removed" \
+  "$fixture_home/.config/opencode/skills/gstack-brief"
 
 rm -f "$gstack_dir/review/greptile-triage.md"
 gstack_register_sync
@@ -357,6 +375,7 @@ hash -r
 gstack_register_sync
 _assert_file_content "OpenCode: preserves an unmanaged runtime root" \
   "private root" "$opencode_root/SKILL.md"
+_assert_eq "OpenCode: puts nothing into an unmanaged runtime root" "SKILL.md" "$(ls -A "$opencode_root")"
 _assert_file_exists "OpenCode: an unmanaged root keeps upstream-owned sibling skills" \
   "$fixture_home/.config/opencode/skills/gstack-upstream-owned/SKILL.md"
 

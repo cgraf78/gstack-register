@@ -93,6 +93,11 @@ else
   _fail "installer: honors BIN_DIR"
 fi
 
+ln -sfn "$work/another-checkout/bin/gstack-register" "$custom_bin/gstack-register"
+BIN_DIR="$custom_bin" "$delegate" >"$work/custom.out"
+_assert_eq "installer: retargets the link of another checkout" \
+  "$repo_root/bin/gstack-register" "$(readlink "$custom_bin/gstack-register")"
+
 blocked="$work/blocked"
 mkdir -p "$blocked"
 printf 'owned elsewhere\n' >"$blocked/gstack-register"
@@ -106,6 +111,14 @@ _assert_file_content "installer: preserves a non-symlink target" \
   "owned elsewhere" "$blocked/gstack-register"
 _assert_contains "installer: refusal is actionable" \
   "refusing to replace non-symlink" "$(cat "$work/blocked.err")"
+
+set +e
+BIN_DIR="$blocked/gstack-register/bin" "$delegate" >"$work/no-dir.out" 2>&1
+status=$?
+set -e
+_assert_exit "installer: fails when the folder cannot be made" 1 "$status"
+_assert_not_contains "installer: does not claim success then" \
+  "installed gstack-register" "$(cat "$work/no-dir.out")"
 
 missing_root="$work/missing-source"
 missing_prefix="$work/missing-prefix"
