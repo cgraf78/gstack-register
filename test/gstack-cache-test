@@ -120,6 +120,68 @@ _assert_not_contains "cache lifecycle: unexpected managed target regenerates" \
 _assert_path_missing "cache lifecycle: unexpected managed target is removed" \
   "$claude_dir/gstack-old-skill"
 
+# --- the set of skills changes ------------------------------------------------
+mkdir "$gstack_dir/delta"
+printf -- '---\nname: delta\n---\n' >"$gstack_dir/delta/SKILL.md"
+_sync >/dev/null
+_assert_file_exists "cache lifecycle: a new skill is registered" "$claude_dir/gstack-delta/SKILL.md"
+printf 'delta\n' >"$GSTACK_REGISTER_SKILL_EXCLUDE_FILE"
+_sync >/dev/null
+_assert_path_missing "cache lifecycle: an excluded skill goes" "$claude_dir/gstack-delta"
+printf '# delta\n' >"$GSTACK_REGISTER_SKILL_EXCLUDE_FILE"
+_sync >/dev/null
+_assert_file_exists "cache lifecycle: it returns with the exclusion gone" "$claude_dir/gstack-delta/SKILL.md"
+rm -r "$gstack_dir/delta" "$GSTACK_REGISTER_SKILL_EXCLUDE_FILE"
+_sync >/dev/null
+_assert_path_missing "cache lifecycle: a skill that upstream removed goes" "$claude_dir/gstack-delta"
+
+# --- each target is checked on its own ------------------------------------------
+for name in codex grok; do
+  printf '#!/usr/bin/env bash\nexit 0\n' >"$mockbin/$name"
+  chmod +x "$mockbin/$name"
+done
+_sync >/dev/null
+for dir in "$HOME/.codex/skills" "$HOME/.grok/skills" "$(_gstack_register_generated_skills_dir)"; do
+  mkdir "$dir/gstack-old-skill"
+  : >"$dir/gstack-old-skill/.gstack-register-managed"
+  _sync >/dev/null
+  _assert_path_missing "cache lifecycle: an unexpected target goes from $dir" "$dir/gstack-old-skill"
+done
+# What an older generator wrote is written again.
+for file in "$HOME/.grok/skills/gstack-beta/SKILL.md" "$generated_beta"; do
+  current=$(cat "$file")
+  sed 's/^\(<!-- gstack-register-generator: .*\)-v[0-9]* -->/\1-v0 -->/' "$file" >"$work/older"
+  cat "$work/older" >"$file"
+  _assert_contains "cache lifecycle: setup: $file is an old one" "-v0 -->" "$(cat "$file")"
+  _sync >/dev/null
+  _assert_eq "cache lifecycle: a skill of an older generator is written again: $file" \
+    "$current" "$(cat "$file")"
+done
+rm "$mockbin/codex" "$mockbin/grok"
+GSTACK_REGISTER_GONE='codex grok' _sync >/dev/null
+
+# A skill that cannot be read or written now must not count as done.
+cat >"$mockbin/awk" <<SH
+#!/usr/bin/env bash
+for last; do :; done
+[[ "\$last" != */beta/SKILL.md ]] || exit 1
+exec "$fixture_tools/awk" "\$@"
+SH
+chmod +x "$mockbin/awk"
+hash -r
+printf 'After a failure.\n' >>"$gstack_dir/beta/SKILL.md"
+_assert_contains "cache lifecycle: a skill that cannot be generated fails the sync" "rc=1" "$(_sync)"
+rm "$mockbin/awk"
+hash -r
+_sync >/dev/null
+_assert_contains "cache lifecycle: the next sync generates it" "After a failure." "$(cat "$generated_beta")"
+
+# A takeover that broke off is finished, although the cache is current.
+rm "$(gstack_register_migration_stamp)"
+_sync >/dev/null
+_assert_file_exists "cache lifecycle: a missing takeover stamp forces a full sync" \
+  "$(gstack_register_migration_stamp)"
+
 # --- forged-marker repair deferral (known residual) ---------------------------
 # A hand-forged managed marker inside an already-existing unexpected dir,
 # concurrent with a source-only touch, is NOT repaired until an unrelated
@@ -299,6 +361,26 @@ _sync >/dev/null
 # Restore the original for the remaining tests.
 unset -f _gstack_register_target_fingerprint
 eval "$_target_fp_def"
+
+# The checkout can change while a sync that found only a touched file compares it.
+_source_fp_def=$(declare -f _gstack_register_source_fingerprint)
+eval "${_source_fp_def/_gstack_register_source_fingerprint/_gstack_register_source_fingerprint_orig}"
+# shellcheck disable=SC2329 # invoked indirectly through gstack_register_sync
+_gstack_register_source_fingerprint() {
+  _gstack_register_source_fingerprint_orig "$@"
+  [[ -f "$work/race" ]] || return 0
+  rm "$work/race"
+  printf 'Written during the check.\n' >>"$gstack_dir/beta/SKILL.md"
+}
+: >"$work/race"
+touch "$gstack_dir/alpha/SKILL.md"
+_assert_contains "cache race: the check itself finds nothing" "current" "$(_sync)"
+_assert_path_missing "cache race: setup: the checkout changed during the check" "$work/race"
+_sync >/dev/null
+_assert_contains "cache race: the next sync sees the change" \
+  "Written during the check." "$(cat "$generated_beta")"
+unset -f _gstack_register_source_fingerprint
+eval "$_source_fp_def"
 
 # --- fingerprint input goldens --------------------------------------------------
 # The rewrites below must not move these byte-for-byte outputs: the

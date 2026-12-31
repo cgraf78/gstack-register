@@ -251,6 +251,17 @@ _update_source
 _sync >/dev/null
 _assert_not_contains "links in place stay: gstack-qa" gstack-qa "$(cat "$home/ln.log")"
 _assert_contains "links in place stay: the new skill gets one" gstack-ship "$(cat "$home/ln.log")"
+# One that leads to where an older version kept the skills is ours, but not right.
+for agent in claude codex pi; do
+  _skills_dir "$agent"
+  ln -sfn "$home/.gstack/dotfiles-skills/gstack-qa" "$REPLY/gstack-qa"
+done
+_sync >/dev/null
+for agent in claude codex pi; do
+  _skills_dir "$agent"
+  _assert_eq "link to the old place: $agent gets the right one" \
+    "$home/.local/share/gstack-register/skills/gstack-qa" "$(readlink "$REPLY/gstack-qa")"
+done
 
 # The checkout changes after a sync read the changed skill and before it ends.
 _new_home changed-meanwhile

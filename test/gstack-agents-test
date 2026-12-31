@@ -505,9 +505,14 @@ rm -f "$_gstack_home.link"
 _assert_eq "gstack: without a muse, nothing is said about its home" "" \
   "$(GSTACK_REGISTER_MUSE_FOLLOWS_HOME='' PATH=$fixture_tools _gstack_register_check_muse_home 2>&1)"
 # HOME must not decide what the account's home is.
-_assert_eq "gstack: the account's home does not depend on HOME" \
-  "$(HOME=/one _gstack_register_account_home && printf '%s' "$REPLY")" \
-  "$(HOME=/two _gstack_register_account_home && printf '%s' "$REPLY")"
+# Both folders exist: one that does not is never taken for a home.
+account_home=$(HOME=$_gstack_home _gstack_register_account_home && printf '%s' "$REPLY") || account_home=''
+if [[ -n "$account_home" ]]; then
+  _assert_eq "gstack: the account's home does not depend on HOME" "$account_home" \
+    "$(HOME=$fixture_tools _gstack_register_account_home && printf '%s' "$REPLY")"
+else
+  printf 'SKIP: gstack: this account has no home\n'
+fi
 
 # Muse registrations are CLI-owned: reinstall drifted content, preserve
 # unmanaged copies, restore missing skills, and skip current ones.
@@ -1297,6 +1302,20 @@ fi
 _assert_eq "gstack migrate: unexpected symlink still points to its original target" \
   "$_gm_elsewhere" "$(readlink "$_gm_home2/.gstack")"
 _assert_contains "gstack migrate: warns on unexpected symlink target" "unexpected" "$_gm_out"
+
+# The link of the first dotfiles was a relative one. Every kind of state moves,
+# and nothing is left of the move.
+_gm_rel_home=$(_tmpdir)
+_gm_rel_checkout="$_gm_rel_home/.local/share/garrytan/gstack"
+_gm_rel_state='.feature-prompted-x .telemetry-prompted analytics config.yaml greptile-history.md projects sessions slug-cache'
+mkdir -p "$_gm_rel_checkout/qa"
+for _gm_e in $_gm_rel_state; do printf 'state\n' >"$_gm_rel_checkout/$_gm_e"; done
+ln -s .local/share/garrytan/gstack "$_gm_rel_home/.gstack"
+_gm_out=$(_run_gstack_migrate "$_gm_rel_home" "$_gm_rel_checkout")
+_assert_eq "gstack migrate: relative link: moves all known state, silently" \
+  "${_gm_rel_state// /$'\n'}" "$_gm_out$(LC_ALL=C ls -A "$_gm_rel_home/.gstack")"
+_assert_eq "gstack migrate: relative link: leaves the rest in the checkout" qa "$(ls -A "$_gm_rel_checkout")"
+_assert_eq "gstack migrate: relative link: leaves no staging folder" $'.gstack\n.local' "$(ls -A "$_gm_rel_home")"
 
 # --- migration failure paths: every move is checked, nothing strands silently
 # Resolve bash once with the ambient PATH: the drivers below override PATH

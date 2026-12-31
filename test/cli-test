@@ -76,6 +76,25 @@ _assert_exit "source override: relative path is rejected" 1 "$status"
 _assert_contains "source override: error names the variable" \
   "GSTACK_REGISTER_SOURCE_DIR" "$(cat "$work/relative-source.err")"
 
+set +e
+HOME="$home" "$cli" sync >"$work/no-source.out" 2>&1
+status=$?
+set -e
+_assert_exit "missing checkout: is no failure" 0 "$status"
+_assert_eq "missing checkout: changes nothing" "" "$(ls -A "$home")"
+mkdir "$work/no-skill"
+set +e
+HOME="$home" GSTACK_REGISTER_SOURCE_DIR="$work/no-skill" "$cli" sync >"$work/no-skill.out" 2>&1
+status=$?
+set -e
+_assert_exit "checkout without SKILL.md: is a failure" 1 "$status"
+_assert_contains "checkout without SKILL.md: is named" "$work/no-skill" "$(cat "$work/no-skill.out")"
+
+ln -s "$repo_root/bin" "$work/linked-bin"
+ln -s linked-bin/gstack-register "$work/relative-link"
+_assert_contains "launcher: starts through a relative link" "Usage: gstack-register" \
+  "$(cd / && "$work/relative-link" --help 2>&1)"
+
 # A relative XDG value is ignored instead of making output depend on cwd.
 path_output=$(HOME="$home" XDG_DATA_HOME=relative/data bash -c '
   . "$1/lib/gstack-register/paths.sh"
@@ -178,6 +197,48 @@ _assert_file_missing "sync: removes retired migration stamp" \
   "$home/.gstack/.dot-agent-agnostic-install-v1"
 _assert_file_content "sync: preserves unmanaged agent content" \
   "unmanaged" "$home/.claude/skills/manual/SKILL.md"
+
+# A signal ends the real command, with its status and without a temporary file.
+# The stand-in for mv sends it to the command at the moment when one is there.
+printf '#!%s\n' "$fixture_tools/bash" >"$mock_bin/mv"
+cat >>"$mock_bin/mv" <<'SH'
+printf '%s\n' "$1" >"$SIGNAL_TEMP"
+kill -s "$SIGNAL" "$PPID"
+SH
+chmod +x "$mock_bin/mv"
+for signal in HUP:129 INT:130 TERM:143; do
+  # Bash cannot catch what its caller ignores, as nohup and a job in a script do.
+  if [[ "$(trap -p "${signal%:*}")" == *" '' "* ]]; then
+    printf 'SKIP: signal: %s is ignored here\n' "${signal%:*}"
+    continue
+  fi
+  printf 'Text for %s.\n' "$signal" >>"$source_dir/qa/SKILL.md"
+  set +e
+  (
+    export HOME="$home" XDG_CONFIG_HOME="$xdg_config" XDG_DATA_HOME="$xdg_data" \
+      XDG_STATE_HOME="$xdg_state" XDG_CACHE_HOME="$xdg_cache" PATH="$test_path" \
+      SIGNAL="${signal%:*}" SIGNAL_TEMP="$work/signal-temp"
+    exec "$cli" sync
+  ) >/dev/null 2>&1
+  status=$?
+  set -e
+  _assert_exit "signal: a sync ends with ${signal%:*}" "${signal#*:}" "$status"
+  _assert_contains "signal: setup: a temporary file was there at ${signal%:*}" \
+    "SKILL.md.tmp." "$(cat "$work/signal-temp")"
+  _assert_path_missing "signal: a sync leaves no temporary file after ${signal%:*}" \
+    "$(cat "$work/signal-temp")"
+done
+rm "$mock_bin/mv"
+
+# Only the exact command may remove anything.
+set +e
+HOME="$home" XDG_CONFIG_HOME="$xdg_config" XDG_DATA_HOME="$xdg_data" XDG_STATE_HOME="$xdg_state" \
+  XDG_CACHE_HOME="$xdg_cache" PATH="$test_path" "$cli" uninstall --help >/dev/null 2>&1
+status=$?
+set -e
+_assert_exit "validation: uninstall takes no argument" 2 "$status"
+_assert_file_exists "validation: uninstall with an argument removes nothing" \
+  "$home/.claude/skills/gstack-qa/SKILL.md"
 
 # Uninstall must remain complete after shdeps has already removed the source
 # checkout. This is why ownership markers, not source enumeration, drive it.

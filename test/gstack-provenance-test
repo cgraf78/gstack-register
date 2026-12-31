@@ -287,6 +287,8 @@ _assert_file_missing "provenance: uninstall removes the skills index" \
   "$_prov_gen/SKILLS.md"
 _assert_path_missing "provenance: uninstall removes the generated tree" \
   "$_prov_gen"
+_assert_path_missing "provenance: uninstall removes the OpenCode tree" \
+  "$_prov_opencode_gen"
 
 # --- uninstall preserves a foreign index ------------------------------------
 # Ownership before deletion: an index without the provider generator marker is
@@ -305,6 +307,36 @@ cat >"$_prov_foreign_repo/qa/SKILL.md" <<'MD'
 name: qa
 ---
 MD
+# The shapes in which upstream writes its frontmatter.
+mkdir "$_prov_foreign_repo/quoted" "$_prov_foreign_repo/block" "$_prov_foreign_repo/plain"
+cat >"$_prov_foreign_repo/quoted/SKILL.md" <<'MD'
+---
+name: quoted
+description: "Quoted: a designer's plan. Use for: plans. (gstack)"
+allowed-tools:
+  - Edit
+  - Write
+  - Grep
+  - Glob
+  - Task
+  - WebSearch
+---
+description: stays: as it is
+MD
+cat >"$_prov_foreign_repo/block/SKILL.md" <<'MD'
+---
+name: block
+description: |
+  Block: the first line.
+  The second. (gstack)
+allowed-tools: [Bash, Read]
+---
+MD
+cat >"$_prov_foreign_repo/plain/SKILL.md" <<'MD'
+---
+description: Plain: says "yes" to C:\new. (gstack)
+---
+MD
 HOME=$_prov_foreign_home
 export HOME
 unset GSTACK_REGISTER_SOURCE_DIR
@@ -313,6 +345,58 @@ if gstack_register_sync; then
 else
   _fail "provenance: foreign-home sync registers skills"
 fi
+# Print a skill as an agent gets it, without our markers.
+_prov_skill() {
+  grep -v '^<!-- gstack-register' "$_prov_foreign_home/$1/skills/$2/SKILL.md"
+}
+_assert_eq "content: a quoted description stays as it is" "---
+name: gstack-quoted
+description: \"Quoted: a designer's plan. Use for: plans. (gstack)\"
+allowed-tools:
+  - Edit
+  - Write
+  - Grep
+  - Glob
+  - Task
+  - WebSearch
+---
+description: stays: as it is" "$(_prov_skill .claude gstack-quoted)"
+_assert_eq "content: a block description stays as it is" "---
+name: gstack-block
+description: |
+  Block: the first line.
+  The second. (gstack)
+allowed-tools: [Bash, Read]
+---" "$(_prov_skill .codex gstack-block)"
+_assert_eq "content: a plain description is quoted, a missing name added" '---
+description: "Plain: says \"yes\" to C:\\new. (gstack)"
+name: gstack-plain
+---' "$(_prov_skill .claude gstack-plain)"
+_assert_eq "content: Grok gets its tool names in a list" "---
+name: gstack-quoted
+description: \"Quoted: a designer's plan. Use for: plans. (gstack)\"
+allowed-tools:
+  - search_replace
+  - search_replace
+  - grep
+  - list_dir
+  - spawn_subagent
+  - web_search
+---
+description: stays: as it is" "$(_prov_skill .grok gstack-quoted)"
+_assert_contains "content: Grok gets its tool names in one line" \
+  "allowed-tools: [run_terminal_command, read_file]" "$(_prov_skill .grok gstack-block)"
+_assert_eq "content: OpenCode gets a quoted description as a block" "---
+name: quoted
+description: |
+  Quoted: a designer's plan. Use for: plans. (gstack)
+---
+description: stays: as it is" "$(_prov_skill .config/opencode gstack-quoted)"
+_assert_eq "content: OpenCode gets a block description in one line" "---
+name: block
+description: |
+  Block: the first line. The second. (gstack)
+---" "$(_prov_skill .config/opencode gstack-block)"
 printf 'user-owned index\n' >"$_prov_foreign_gen/SKILLS.md"
 if gstack_register_uninstall; then
   _pass "provenance: foreign-home uninstall succeeds"
