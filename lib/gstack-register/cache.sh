@@ -611,15 +611,35 @@ _gstack_register_registration_cache_current() {
   return "$rc"
 }
 
+# Set REPLY to one word that names every place this run reads from or writes to.
+# The paths of a cache are those of the run that wrote it, and they can all be
+# unchanged while this run was told to use others.
+_gstack_register_places() {
+  local config_home data_home exclude allow LC_ALL=C
+  exclude=$(_gstack_register_skill_exclude_file) || return 1
+  allow=$(_gstack_register_skill_grok_allow_file) || return 1
+  config_home=$(_gstack_register_config_home) || return 1
+  data_home=$(_gstack_register_data_home) || return 1
+  printf -v REPLY '%q' "${HOME%/}|$config_home|$data_home|$1|$exclude|$allow"
+}
+
 _gstack_register_prove_registration_cache() {
   local gstack_dir="$1" cache_file="$2" source_fingerprint target_fingerprint rearm_fence=''
-  local cached_source='' cached_target='' key value
+  local cached_source='' cached_target='' cached_places='' key value
 
   # A symlinked upstream state directory or a missing takeover stamp means the
   # old dotfiles install shape still needs migration. Never fast-path before
   # that repair and the legacy generated-root cleanup have both succeeded.
   [ ! -L "$(_gstack_register_upstream_state_dir)" ] || return 1
   [ -f "$(gstack_register_migration_stamp)" ] || return 1
+
+  while IFS=$'\t' read -r key value; do
+    [ "$key" != places ] || cached_places="$value"
+    # The places come before the long list of watched paths.
+    [ "$key" != watch ] || break
+  done <"$cache_file"
+  _gstack_register_places "$gstack_dir" || return 1
+  [ "$cached_places" = "$REPLY" ] || return 1
 
   if _gstack_register_registration_watch_current "$cache_file"; then
     return 0
@@ -689,21 +709,38 @@ _gstack_register_prove_registration_cache() {
   return 0
 }
 
+# Record what this sync registered. SOURCE_BEFORE is the source fingerprint from
+# before it read the first skill. A checkout that changed since then is partly
+# registered as it was, so nothing is recorded and the next sync does it again.
 _gstack_register_write_registration_cache() {
-  local gstack_dir="$1" cache_file tmp
+  local gstack_dir="$1" source_before="$2" cache_file tmp fence places
   cache_file=$(_gstack_register_registration_cache_file)
+  _gstack_register_places "$gstack_dir" || return 1
+  places="$REPLY"
+  # The cache gets the time of this file. A change after it is newer than the
+  # cache then, also one that comes before the cache is written.
+  _gstack_register_sibling_tmp_for "$cache_file" || return 1
+  fence="$REPLY"
+  if [ "$(_gstack_register_source_fingerprint "$gstack_dir")" != "$source_before" ]; then
+    _gstack_register_remove_temp "$fence" || true
+    rm -f "$cache_file"
+    return 1
+  fi
   _gstack_register_sibling_tmp_for "$cache_file" || return 1
   tmp="$REPLY"
 
   {
     printf 'version\t%s\n' "$_GSTACK_REGISTER_REGISTRATION_CACHE_VERSION"
-    printf 'source\t%s\n' "$(_gstack_register_source_fingerprint "$gstack_dir")"
+    printf 'places\t%s\n' "$places"
+    printf 'source\t%s\n' "$source_before"
     printf 'target\t%s\n' "$(_gstack_register_target_fingerprint "$gstack_dir")"
     _gstack_register_emit_registration_watch_entries "$gstack_dir"
   } >"$tmp" || {
     _gstack_register_remove_temp "$tmp" || true
     return 1
   }
+  touch -r "$fence" "$tmp" || return 1
+  _gstack_register_remove_temp "$fence" || true
   mv "$tmp" "$cache_file" || {
     _gstack_register_remove_temp "$tmp" || true
     return 1

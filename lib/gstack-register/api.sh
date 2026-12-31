@@ -28,7 +28,7 @@ _GSTACK_REGISTER_LIB_DIR="${_GSTACK_REGISTER_LIB_DIR:-$(_gstack_register_module_
 . "$_GSTACK_REGISTER_LIB_DIR/cache.sh"
 
 gstack_register_sync() {
-  local gstack_dir stamp agent rc failed=''
+  local gstack_dir stamp agent source_before rc failed=''
   gstack_dir=$(gstack_register_source_dir) || return 1
 
   [[ -d "$gstack_dir" ]] || return 0
@@ -55,6 +55,8 @@ gstack_register_sync() {
   _gstack_register_log 'gstack skill registration'
   _gstack_register_reset_source_cache
   _gstack_register_migrate_state_dir "$gstack_dir" || return 1
+  # Before the first skill is read: what changes from here on may be missed.
+  source_before=$(_gstack_register_source_fingerprint "$gstack_dir")
   _gstack_register_load_source_skills "$gstack_dir" || return 1
   # A skill or an agent that fails must not keep the others from their update: it
   # can fail on every sync for days, for example a CLI that wants an update of
@@ -85,7 +87,7 @@ gstack_register_sync() {
 
   # The cache is an optimization. A failed cache write must not turn a correct
   # registration into a failed installation; the next sync simply recomputes.
-  _gstack_register_write_registration_cache "$gstack_dir" || true
+  _gstack_register_write_registration_cache "$gstack_dir" "$source_before" || true
   _gstack_register_remove_legacy_artifacts || return 1
   mkdir -p "$(dirname "$stamp")" || return 1
   touch "$stamp" || return 1
