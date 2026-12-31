@@ -214,7 +214,9 @@ still works when the source checkout has already been removed.
 A missing source checkout is a successful no-op so portable host configuration
 can include gstack everywhere. An existing checkout without its root
 `SKILL.md`, an invalid absolute-path override, or a filesystem mutation failure
-returns status 1. Invalid CLI usage returns status 2. Cache-write failure is
+returns status 1. One agent or skill that fails does not keep the others from
+their update: `sync` goes on, names what failed, and tries it again the next
+time. Invalid CLI usage returns status 2. Cache-write failure is
 advisory after registration succeeds; the next sync recomputes instead.
 
 Transformed skill files and caches use same-directory temporary files and

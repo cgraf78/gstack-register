@@ -1,6 +1,6 @@
 # Tests
 
-`test/run` executes nine standalone suites:
+`test/run` executes ten standalone suites:
 
 - `cli-test` covers the public command, XDG roots, absolute-path validation,
   legacy takeover ordering, source-absent uninstall, and signal cleanup;
@@ -23,6 +23,9 @@
   agents whose command a run cannot find: their
   registrations stay for every agent, with and without a cache, until the caller
   names an agent as gone, and wrong names change nothing;
+- `gstack-failure-test` covers syncs in which one agent or one skill fails: all
+  the others get their update, the failed one is named, and a later sync repairs
+  it;
 - `gstack-provenance-test` covers the generated `SKILLS.md` provenance index
   against the provider's own source scan, guard-shaped absolute runtime path
   rewrites, checkout relocation repair, index pruning and repair, and index

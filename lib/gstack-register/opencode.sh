@@ -331,11 +331,14 @@ _gstack_register_clear_opencode_runtime_assets() {
 }
 
 _gstack_register_prune_stale_opencode() {
-  local skills_dir="$1" generated_dir dst base rc=0
+  local gstack_dir="$1" skills_dir="$2" generated_dir dst base rc=0
   generated_dir=$(_gstack_register_opencode_generated_skills_dir) || return 1
   while IFS= read -r dst; do
     base=$(basename "$dst")
     [ -f "$generated_dir/$base/SKILL.md" ] && continue
+    # One that could not be generated this time keeps what it has.
+    [ "$base" != gstack-codex ] &&
+      _gstack_register_codex_skill_name_exists "$gstack_dir" "$base" && continue
     _gstack_register_remove_skill_link "$dst" || rc=1
   done < <(_gstack_register_each_prefixed_skill_target "$skills_dir")
   return "$rc"
@@ -380,7 +383,7 @@ _gstack_register_opencode() {
     manage_root=0
   fi
 
-  _gstack_register_write_opencode_skills "$gstack_dir" || return 1
+  _gstack_register_write_opencode_skills "$gstack_dir" || rc=1
   mkdir -p "$skills_dir" || return 1
   if [[ "$manage_root" -eq 1 ]]; then
     _gstack_register_mark_managed_dir "$root" || return 1
@@ -391,7 +394,7 @@ _gstack_register_opencode() {
     done < <(_gstack_register_each_opencode_runtime_asset "$gstack_dir")
   fi
 
-  _gstack_register_prune_stale_opencode "$skills_dir" || rc=1
+  _gstack_register_prune_stale_opencode "$gstack_dir" "$skills_dir" || rc=1
   _gstack_register_link_opencode_skills "$skills_dir" || rc=1
   _gstack_register_name_kept "$skills_dir" "$gstack_dir" || rc=1
   return "$rc"

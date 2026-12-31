@@ -15,6 +15,7 @@ program	scripts/checkout-installer.conf
 program	support/install-checkout.sh
 program	test/cli-test
 program	test/gstack-cache-test
+program	test/gstack-failure-test
 program	test/gstack-agents-test
 program	test/gstack-opencode-test
 program	test/gstack-ownership-test

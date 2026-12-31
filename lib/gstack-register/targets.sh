@@ -60,21 +60,23 @@ _gstack_register_link_all_generated_into() {
 }
 
 _gstack_register_claude() {
-  local gstack_dir="$1" skills_dir
+  local gstack_dir="$1" skills_dir rc=0
   skills_dir=$(_gstack_register_claude_skills_dir) || return 1
   mkdir -p "$skills_dir" || return 1
-  _gstack_register_prune_stale_claude "$gstack_dir" "$skills_dir" || return 1
-  _gstack_register_link_all_generated_into "$skills_dir" "$gstack_dir" || return 1
-  _gstack_register_name_kept "$skills_dir" "$gstack_dir"
+  _gstack_register_prune_stale_claude "$gstack_dir" "$skills_dir" || rc=1
+  _gstack_register_link_all_generated_into "$skills_dir" "$gstack_dir" || rc=1
+  _gstack_register_name_kept "$skills_dir" "$gstack_dir" || rc=1
+  return "$rc"
 }
 
 _gstack_register_codex() {
-  local gstack_dir="$1" skills_dir
+  local gstack_dir="$1" skills_dir rc=0
   skills_dir=$(_gstack_register_codex_skills_dir) || return 1
   mkdir -p "$skills_dir" || return 1
-  _gstack_register_prune_stale_codex "$gstack_dir" "$skills_dir" || return 1
-  _gstack_register_link_all_generated_into "$skills_dir" "$gstack_dir" || return 1
-  _gstack_register_name_kept "$skills_dir" "$gstack_dir"
+  _gstack_register_prune_stale_codex "$gstack_dir" "$skills_dir" || rc=1
+  _gstack_register_link_all_generated_into "$skills_dir" "$gstack_dir" || rc=1
+  _gstack_register_name_kept "$skills_dir" "$gstack_dir" || rc=1
+  return "$rc"
 }
 
 _gstack_register_pi() {
@@ -108,7 +110,7 @@ _gstack_register_grok() {
   local gstack_dir="$1" skills_dir i name link_name rc=0
   skills_dir=$(_gstack_register_grok_skills_dir) || return 1
   mkdir -p "$skills_dir" || return 1
-  _gstack_register_prune_stale_grok "$gstack_dir" "$skills_dir" || return 1
+  _gstack_register_prune_stale_grok "$gstack_dir" "$skills_dir" || rc=1
   _gstack_register_load_source_skills "$gstack_dir" || return 1
   for i in "${!_GSTACK_REGISTER_SOURCE_SKILL_NAMES[@]}"; do
     name="${_GSTACK_REGISTER_SOURCE_SKILL_NAMES[$i]}"
@@ -202,6 +204,11 @@ _gstack_register_muse() {
     fi
     if _gstack_register_muse_skill_current \
       "$generated_dir" "$muse_dir" "$link_name" "$installed"; then
+      continue
+    fi
+    if [ ! -f "$generated_dir/$link_name/SKILL.md" ]; then
+      _gstack_register_warn "    warning: generated gstack skill missing at $generated_dir/$link_name"
+      rc=1
       continue
     fi
     # `install --force` may replace the whole folder.
