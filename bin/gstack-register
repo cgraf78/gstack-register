@@ -62,6 +62,7 @@ Commands:
 
 Configuration:
   $XDG_CONFIG_HOME/gstack-register/skills-exclude
+  $XDG_CONFIG_HOME/gstack-register/skills-exclude.d/*
   $XDG_CONFIG_HOME/gstack-register/skills-grok-allow
 
 The config root falls back to $HOME/.config when XDG_CONFIG_HOME is unset or

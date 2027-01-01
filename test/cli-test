@@ -19,6 +19,8 @@ _assert_contains "help: documents sync" "sync" "$help_output"
 _assert_contains "help: documents uninstall" "uninstall" "$help_output"
 _assert_contains "help: documents XDG config" \
   'XDG_CONFIG_HOME/gstack-register/skills-exclude' "$help_output"
+_assert_contains "help: documents the folder for more lists" \
+  'XDG_CONFIG_HOME/gstack-register/skills-exclude.d/*' "$help_output"
 _assert_contains "help: documents Grok allowlist" \
   'XDG_CONFIG_HOME/gstack-register/skills-grok-allow' "$help_output"
 

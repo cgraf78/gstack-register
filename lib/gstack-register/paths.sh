@@ -157,6 +157,13 @@ _GSTACK_REGISTER_SOURCE_SKILL_DIRS=()
 _GSTACK_REGISTER_SOURCE_SKILL_NAMES=()
 declare -A _GSTACK_REGISTER_SOURCE_NAME_EXISTS=()
 declare -A _GSTACK_REGISTER_SOURCE_CODEX_NAME_EXISTS=()
+# The lists of skills to leave out as they were when this run read them, and a
+# checksum over all of that. The policy file is always the first.
+_GSTACK_REGISTER_EXCLUDE_LISTS=()
+_GSTACK_REGISTER_EXCLUDE_TEXTS=()
+_GSTACK_REGISTER_EXCLUDE_IGNORED=()
+_GSTACK_REGISTER_EXCLUDE_POLICY=''
+# For each skill to leave out the numbers of the lists that name it, as ` 0 2 `.
 declare -A _GSTACK_REGISTER_SKILL_EXCLUDE=()
 _GSTACK_REGISTER_SKILL_EXCLUDE_LOADED=''
 declare -A _GSTACK_REGISTER_GROK_ALLOW=()
@@ -176,7 +183,9 @@ _GSTACK_REGISTER_SKILLS_INDEX_VERSION='gstack-register-skills-index-v2'
 # v5: Pi is a target, and the index has a row for it.
 # v6: OpenCode's skills name files in the checkout. The sources are the same, so
 # an older cache would keep the old paths.
-_GSTACK_REGISTER_REGISTRATION_CACHE_VERSION='gstack-register-registration-v6'
+# v7: more lists say what to leave out. An older version does not know them, and a
+# cache that it believes would hide that.
+_GSTACK_REGISTER_REGISTRATION_CACHE_VERSION='gstack-register-registration-v7'
 # Every agent the provider can register. The watch fast path requires each of
 # these to be inventoried in the cache, so a cache written before an agent
 # gained support can never read as current once that agent appears.

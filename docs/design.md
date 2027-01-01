@@ -84,7 +84,7 @@ Configuration, durable generated data, cache, and migration state have separate
 roots:
 
 ```text
-config  $XDG_CONFIG_HOME/gstack-register/{skills-exclude,skills-grok-allow}
+config  $XDG_CONFIG_HOME/gstack-register/{skills-exclude,skills-exclude.d/*,skills-grok-allow}
 data    $XDG_DATA_HOME/gstack-register/{skills,opencode-skills}
 cache   $XDG_CACHE_HOME/gstack-register/registration-v1
 state   $XDG_STATE_HOME/gstack-register/legacy-dotfiles-v1
@@ -151,6 +151,12 @@ marker, and unexpected managed child. A cache entry also stores mtime watch
 records for the relevant sources, outputs, and parent directories, and the
 places that the run used: a warm sync with another `HOME`, XDG root, checkout, or
 policy file is a full one, although every path that the cache names is unchanged.
+
+A sync reads every exclusion list once, before it asks the cache, and goes only by
+what it got there. The cache holds one checksum over their names and contents, and
+over the names in `skills-exclude.d` that do not count. So the next sync notices a
+list that was away for a moment, was replaced by an older file, or changed during
+the sync before.
 
 A full sync takes the source fingerprint before it reads the first skill and
 again at the end. If they differ, the checkout changed in between, no cache is

@@ -47,13 +47,16 @@ gstack_register_sync() {
     return 1
   }
 
+  # Before the cache is asked, because its answer depends on them too.
+  _gstack_register_reset_source_cache
+  _gstack_register_read_exclusions || return 1
+
   if _gstack_register_registration_cache_current "$gstack_dir"; then
     _gstack_register_log 'gstack skill registration current'
     return 0
   fi
 
   _gstack_register_log 'gstack skill registration'
-  _gstack_register_reset_source_cache
   _gstack_register_migrate_state_dir "$gstack_dir" || return 1
   # Before the first skill is read: what changes from here on may be missed.
   source_before=$(_gstack_register_source_fingerprint "$gstack_dir")

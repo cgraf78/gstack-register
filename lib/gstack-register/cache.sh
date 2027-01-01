@@ -625,7 +625,7 @@ _gstack_register_places() {
 
 _gstack_register_prove_registration_cache() {
   local gstack_dir="$1" cache_file="$2" source_fingerprint target_fingerprint rearm_fence=''
-  local cached_source='' cached_target='' cached_places='' key value
+  local cached_source='' cached_target='' cached_places='' cached_policy='' key value
 
   # A symlinked upstream state directory or a missing takeover stamp means the
   # old dotfiles install shape still needs migration. Never fast-path before
@@ -634,10 +634,16 @@ _gstack_register_prove_registration_cache() {
   [ -f "$(gstack_register_migration_stamp)" ] || return 1
 
   while IFS=$'\t' read -r key value; do
-    [ "$key" != places ] || cached_places="$value"
-    # The places come before the long list of watched paths.
-    [ "$key" != watch ] || break
+    case "$key" in
+      places) cached_places="$value" ;;
+      policy) cached_policy="$value" ;;
+      # Both come before the long list of watched paths.
+      watch) break ;;
+    esac
   done <"$cache_file"
+  # What to leave out, as the sync that wrote the cache read it. File times would
+  # miss a list that was replaced by an older one, or that was away for a moment.
+  [ -n "$cached_policy" ] && [ "$cached_policy" = "$_GSTACK_REGISTER_EXCLUDE_POLICY" ] || return 1
   _gstack_register_places "$gstack_dir" || return 1
   [ "$cached_places" = "$REPLY" ] || return 1
 
@@ -732,6 +738,7 @@ _gstack_register_write_registration_cache() {
   {
     printf 'version\t%s\n' "$_GSTACK_REGISTER_REGISTRATION_CACHE_VERSION"
     printf 'places\t%s\n' "$places"
+    printf 'policy\t%s\n' "$_GSTACK_REGISTER_EXCLUDE_POLICY"
     printf 'source\t%s\n' "$source_before"
     printf 'target\t%s\n' "$(_gstack_register_target_fingerprint "$gstack_dir")"
     _gstack_register_emit_registration_watch_entries "$gstack_dir"
