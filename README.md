@@ -93,6 +93,24 @@ An exclusion matching no upstream skill emits a warning because a typo would
 otherwise fail open and look successful. See
 [`examples/skills-exclude`](examples/skills-exclude) for a copyable template.
 
+More lists can lie in a folder beside that file, so that several owners, such as
+two configuration packages, can each leave out skills without editing one file:
+
+```text
+$XDG_CONFIG_HOME/gstack-register/skills-exclude.d/
+```
+
+Every file there has the same format, and a skill is left out when any list names
+it. Only names made of letters, digits, `-` and `_` count, such as `50-extra`; the
+files are read in byte order. Hidden files, folders, and what editors leave behind
+(`name~`, `#name#`, `.bak`, `.orig`, `.rej`, `.tmp`) are ignored, and any other name
+is ignored with a warning. To bring a skill back, remove its line from every list
+that names it. Without the folder nothing changes.
+
+When a list or its folder is there but cannot be read, for example a link that leads
+nowhere, the sync stops with an error and all registrations stay as they are. Going on
+would bring back what that list leaves out. An uninstall does not read the lists.
+
 Grok may optionally receive a subset of that already-filtered set:
 
 ```text
@@ -109,7 +127,8 @@ template.
 Seven integration overrides are supported:
 
 - `GSTACK_REGISTER_SOURCE_DIR` selects an existing gstack checkout;
-- `GSTACK_REGISTER_SKILL_EXCLUDE_FILE` selects a policy file;
+- `GSTACK_REGISTER_SKILL_EXCLUDE_FILE` selects a policy file; it is then the
+  whole policy, and the folder `skills-exclude.d` does not count;
 - `GSTACK_REGISTER_SKILL_GROK_ALLOW_FILE` selects the Grok allowlist;
 - `GSTACK_REGISTER_OPENCODE_COMMAND` selects an OpenCode-compatible executable;
 - `GSTACK_REGISTER_CLAUDE` says whether to maintain the Claude-compatible

@@ -45,25 +45,118 @@ _gstack_register_policy_line() {
   printf '%s\n' "$line"
 }
 
+# Say that what to leave out is unknown. A missing list leaves nothing out, and one
+# that cannot be read must not look like that.
+_gstack_register_exclusions_unreadable() {
+  _gstack_register_warn \
+    "gstack-register: cannot read $1, which says what to leave out; all registrations stay as they are"
+  return 1
+}
+
+# Read every list of skills to leave out: the policy file and then, in the order of
+# their names, the files in the folder beside it. A sync does this once and uses only
+# what it got here, so a list that changes meanwhile cannot make half of it follow
+# another policy. The checksum tells the next sync about it.
+#
+# Only plain names count, as for the parts of a crontab, so that hidden files and
+# what an editor leaves behind leave nothing out.
+#
+# Fails when a list is there and cannot be read.
+_gstack_register_read_exclusions() {
+  local file folder entry name text LC_ALL=C
+  _GSTACK_REGISTER_SKILL_EXCLUDE_LOADED=''
+  _GSTACK_REGISTER_EXCLUDE_LISTS=()
+  _GSTACK_REGISTER_EXCLUDE_TEXTS=()
+  _GSTACK_REGISTER_EXCLUDE_IGNORED=()
+  _GSTACK_REGISTER_EXCLUDE_POLICY=''
+  file=$(_gstack_register_skill_exclude_file) || return 1
+  _GSTACK_REGISTER_EXCLUDE_LISTS=("$file")
+
+  # In a folder that cannot be reached, everything looks as if it were missing.
+  folder=${file%/*}
+  while [[ "$folder" == /?* && ! -d "$folder" ]]; do
+    [[ ! -L "$folder" ]] || {
+      _gstack_register_exclusions_unreadable "$folder"
+      return 1
+    }
+    folder=${folder%/*}
+  done
+  [[ -x "${folder:-/}" ]] || {
+    _gstack_register_exclusions_unreadable "$folder"
+    return 1
+  }
+
+  # A caller that names the policy file names the whole policy.
+  if [[ -z "${GSTACK_REGISTER_SKILL_EXCLUDE_FILE:-}" ]] && [[ -e "$file.d" || -L "$file.d" ]]; then
+    [[ -d "$file.d" && -r "$file.d" && -x "$file.d" ]] || {
+      _gstack_register_exclusions_unreadable "$file.d"
+      return 1
+    }
+    for entry in "$file.d"/*; do
+      # A link that leads nowhere is a list that cannot be read.
+      [[ -f "$entry" || (-L "$entry" && ! -e "$entry") ]] || continue
+      name=${entry##*/}
+      case "$name" in
+        *[!A-Za-z0-9_-]*)
+          case "$name" in
+            *'~' | '#'*'#' | *.bak | *.orig | *.rej | *.tmp) ;;
+            *) _GSTACK_REGISTER_EXCLUDE_IGNORED+=("$entry") ;;
+          esac
+          ;;
+        *) _GSTACK_REGISTER_EXCLUDE_LISTS+=("$entry") ;;
+      esac
+    done
+  fi
+
+  for entry in "${_GSTACK_REGISTER_EXCLUDE_LISTS[@]}"; do
+    text=''
+    # Only the policy file can be missing here. The others were there just now.
+    if [[ "$entry" != "$file" || -e "$entry" || -L "$entry" ]]; then
+      # Around the whole assignment, because Bash itself warns about a NUL byte.
+      { text=$(cat "$entry"); } 2>/dev/null || {
+        _gstack_register_exclusions_unreadable "$entry"
+        return 1
+      }
+    fi
+    _GSTACK_REGISTER_EXCLUDE_TEXTS+=("$text")
+  done
+  _GSTACK_REGISTER_EXCLUDE_POLICY=$(
+    {
+      for entry in "${!_GSTACK_REGISTER_EXCLUDE_LISTS[@]}"; do
+        printf 'list\t%s\n%s\n' "${_GSTACK_REGISTER_EXCLUDE_LISTS[$entry]}" \
+          "${_GSTACK_REGISTER_EXCLUDE_TEXTS[$entry]}"
+      done
+      printf 'ignored\t%s\n' ${_GSTACK_REGISTER_EXCLUDE_IGNORED[@]+"${_GSTACK_REGISTER_EXCLUDE_IGNORED[@]}"}
+    } | _gstack_register_hash_stream
+  )
+}
+
 _gstack_register_load_skill_exclusions() {
-  local file line
+  local file number line name rest
   file=$(_gstack_register_skill_exclude_file)
   if [ "$_GSTACK_REGISTER_SKILL_EXCLUDE_LOADED" = "$file" ]; then
     return 0
   fi
+  [ "${_GSTACK_REGISTER_EXCLUDE_LISTS[0]:-}" = "$file" ] &&
+    [ -n "$_GSTACK_REGISTER_EXCLUDE_POLICY" ] ||
+    _gstack_register_read_exclusions || return 1
 
   _GSTACK_REGISTER_SKILL_EXCLUDE_LOADED="$file"
   _GSTACK_REGISTER_SKILL_EXCLUDE=()
-  [ -f "$file" ] || return 0
-
-  # Tolerate a hand-edited file: strip comments and surrounding whitespace, and
-  # accept a final line with no trailing newline. Entries are stored under the
-  # normalized gstack-* link name so either spelling works in the file.
-  while IFS= read -r line || [ -n "$line" ]; do
-    line=$(_gstack_register_policy_line "$line")
-    [ -n "$line" ] || continue
-    _GSTACK_REGISTER_SKILL_EXCLUDE["$(_gstack_register_codex_skill_name "$line")"]=1
-  done <"$file"
+  # Tolerate a hand-edited file: strip comments and surrounding whitespace.
+  # Entries are stored under the normalized gstack-* link name so either
+  # spelling works in the file. Without a here-string, for which Bash can need a
+  # temporary file: on a full disk a list would look empty.
+  for number in "${!_GSTACK_REGISTER_EXCLUDE_TEXTS[@]}"; do
+    rest="${_GSTACK_REGISTER_EXCLUDE_TEXTS[$number]}"$'\n'
+    while [ -n "$rest" ]; do
+      line=$(_gstack_register_policy_line "${rest%%$'\n'*}")
+      rest="${rest#*$'\n'}"
+      [ -n "$line" ] || continue
+      name=$(_gstack_register_codex_skill_name "$line")
+      _GSTACK_REGISTER_SKILL_EXCLUDE["$name"]="${_GSTACK_REGISTER_SKILL_EXCLUDE["$name"]:- }$number "
+    done
+  done
 }
 
 _gstack_register_load_grok_allowlist() {
@@ -148,7 +241,10 @@ _gstack_register_load_source_skills() {
   # below reads from a process substitution, so anything
   # _gstack_register_each_source_skill populates lives only in that subshell and
   # would be invisible to the warning check.
-  _gstack_register_load_skill_exclusions
+  _gstack_register_load_skill_exclusions || {
+    _gstack_register_reset_source_cache
+    return 1
+  }
   _gstack_register_load_grok_allowlist
 
   while IFS= read -r skill_dir; do
@@ -166,19 +262,31 @@ _gstack_register_load_source_skills() {
 
 # An exclusion that matches no upstream directory is almost always a typo, and
 # it fails open, so the skill stays registered and the user sees no effect.
-# Warn once per scan rather than letting the list rot silently.
+# Warn once per scan and list rather than letting a list rot silently. A file in the
+# folder that does not count because of its name has the same effect.
 _gstack_register_warn_unmatched_skill_exclusions() {
-  local gstack_dir="$1" name joined unmatched=()
+  local gstack_dir="$1" number file name joined unmatched missing=()
   for name in "${!_GSTACK_REGISTER_SKILL_EXCLUDE[@]}"; do
-    _gstack_register_source_skill_dir_exists "$gstack_dir" "$name" && continue
-    unmatched+=("$name")
+    _gstack_register_source_skill_dir_exists "$gstack_dir" "$name" || missing+=("$name")
   done
-  [ "${#unmatched[@]}" -gt 0 ] || return 0
+  for number in "${!_GSTACK_REGISTER_EXCLUDE_LISTS[@]}"; do
+    unmatched=()
+    for name in ${missing[@]+"${missing[@]}"}; do
+      case "${_GSTACK_REGISTER_SKILL_EXCLUDE["$name"]}" in
+        *" $number "*) unmatched+=("$name") ;;
+      esac
+    done
+    [ "${#unmatched[@]}" -gt 0 ] || continue
 
-  # Sort for a stable message; associative-array key order is unspecified.
-  joined=$(printf '%s\n' "${unmatched[@]}" | LC_ALL=C sort | tr '\n' ' ')
-  _gstack_register_warn \
-    "gstack: exclusion matched no upstream skill: ${joined% } ($(_gstack_register_skill_exclude_file))"
+    # Sort for a stable message; associative-array key order is unspecified.
+    joined=$(printf '%s\n' "${unmatched[@]}" | LC_ALL=C sort | tr '\n' ' ')
+    _gstack_register_warn \
+      "gstack: exclusion matched no upstream skill: ${joined% } (${_GSTACK_REGISTER_EXCLUDE_LISTS[$number]})"
+  done
+  for file in ${_GSTACK_REGISTER_EXCLUDE_IGNORED[@]+"${_GSTACK_REGISTER_EXCLUDE_IGNORED[@]}"}; do
+    _gstack_register_warn \
+      "gstack: not read as a list of exclusions, because its name has other characters than letters, digits, - and _: $file"
+  done
 }
 
 # An allowlist typo fails closed for Grok (no extra skills) rather than
@@ -203,6 +311,7 @@ _gstack_register_reset_source_cache() {
   _GSTACK_REGISTER_SOURCE_SKILL_NAMES=()
   _GSTACK_REGISTER_SOURCE_NAME_EXISTS=()
   _GSTACK_REGISTER_SOURCE_CODEX_NAME_EXISTS=()
+  _GSTACK_REGISTER_EXCLUDE_POLICY=''
   _GSTACK_REGISTER_SKILL_EXCLUDE_LOADED=''
   _GSTACK_REGISTER_SKILL_EXCLUDE=()
   _GSTACK_REGISTER_GROK_ALLOW_LOADED=''

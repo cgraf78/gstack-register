@@ -51,12 +51,22 @@ real_awk=$(PATH="$fixture_tools" command -v awk) || exit 1
 printf '#!%s\n' "$fixture_tools/bash" >"$agent_bin/awk"
 cat >>"$agent_bin/awk" <<SH
 for last; do :; done
-if [ -e "\$HOME/change-now" ] && [ "\$last" = "\$HOME/gstack/review/SKILL.md" ]; then
+if [ -e "\$HOME/change-now" ] && [ "\$last" = "\$HOME/gstack/\${CHANGE_AT:-review}/SKILL.md" ]; then
   . "\$HOME/change-now"
   rm "\$HOME/change-now"
 fi
 [ ! -e "\$HOME/bad-skill" ] || [ "\$last" != "\$(cat "\$HOME/bad-skill")" ] || exit 1
 exec "$real_awk" "\$@"
+SH
+# A list with a read error, halfway through.
+real_cat=$(PATH="$fixture_tools" command -v cat) || exit 1
+printf '#!%s\n' "$fixture_tools/bash" >"$agent_bin/cat"
+cat >>"$agent_bin/cat" <<SH
+if [ -e "\$HOME/bad-list" ] && [ "\${1:-}" = "\$("$real_cat" "\$HOME/bad-list")" ]; then
+  printf 'qa\n'
+  exit 1
+fi
+exec "$real_cat" "\$@"
 SH
 real_ln=$(PATH="$fixture_tools" command -v ln) || exit 1
 printf '#!%s\n' "$fixture_tools/bash" >"$agent_bin/ln"
@@ -319,5 +329,174 @@ _assert_contains "another data folder: the sync names what is in the way" \
 _sync XDG_CONFIG_HOME="$home/config" >/dev/null
 _assert_file_exists "another configuration folder: OpenCode has its skills there" \
   "$home/config/opencode/skills/gstack-qa/SKILL.md"
+
+# More lists of what to leave out, in the folder beside the policy file. They can
+# come and go between two syncs, each from another owner.
+_new_home lists
+lists="$home/.config/gstack-register/skills-exclude.d"
+# Args: $1 = what happened, $2 = the skills that every agent must have afterwards
+_assert_all_see() {
+  local agent
+  for agent in $agents; do
+    _assert_eq "exclude lists, $1: $agent" "$2" "$(_seen_by "$agent")"
+  done
+}
+both='qa:first review:first ship:none '
+only_qa='qa:first review:none ship:none '
+_assert_contains "exclude lists, no folder: nothing is left to do" 'registration current' "$(_sync)"
+mkdir -p "$lists"
+_assert_contains "exclude lists, an empty folder: nothing is left to do" 'registration current' "$(_sync)"
+# All times are older than the cache, as with a file that was put back.
+printf 'review\n' >"$home/list"
+touch -t 200001010000 "$home/list"
+ln -s "$home/list" "$lists/10-first"
+touch -t 200001010000 "$lists"
+_sync >/dev/null
+_assert_all_see 'a new list' "$only_qa"
+_assert_contains "exclude lists, the same list again: nothing is left to do" 'registration current' "$(_sync)"
+sleep 1
+printf '# review\n' >"$home/list"
+_sync >/dev/null
+_assert_all_see 'a changed list' "$both"
+printf 'review\n' >"$lists/20-second"
+_sync >/dev/null
+_assert_all_see 'a second list' "$only_qa"
+rm "$lists/20-second"
+touch -t 200001010000 "$lists"
+_sync >/dev/null
+_assert_all_see 'a list that is gone' "$both"
+sleep 1
+printf 'review\n' >"$home/list"
+_sync >/dev/null
+_assert_all_see 'changed once more' "$only_qa"
+
+# File times say nothing about these. Each starts with a list that leaves nothing
+# out, and all times in it are older than the cache.
+# Args: $1 = what happens, $2... = the command that does it
+_assert_noticed() {
+  local label="$1"
+  shift
+  printf '# nothing\n' >"$home/list"
+  _sync >/dev/null
+  _assert_contains "exclude lists, $label: nothing is left to do before" 'registration current' "$(_sync)"
+  "$@"
+  _sync >/dev/null
+  _assert_all_see "$label" "$only_qa"
+}
+printf 'review\n' >"$home/older"
+mkdir "$home/folder"
+printf 'review\n' >"$home/folder/10-first"
+touch -t 200001010000 "$home/older" "$home/folder/10-first" "$home/folder"
+_assert_noticed 'an older file copied over a list' cp -p "$home/older" "$home/list"
+# shellcheck disable=SC2329 # _assert_noticed calls it.
+_switch_folder() {
+  mv "$lists" "$home/own"
+  ln -s "$home/folder" "$lists"
+}
+_assert_noticed 'the folder is a link to another one' _switch_folder
+rm "$lists"
+mv "$home/own" "$lists"
+rm -r "$home/folder"
+
+# A list that changes while a sync writes the skills. That sync goes by what it read
+# first, and the next one notices. See awk above.
+# Args: $1 = what happens, $2 = the list before, $3 = the change, $4 = seen after it
+_change_during_a_sync() {
+  printf '%s\n' "$2" >"$home/list"
+  rm -f "$home/.cache/gstack-register/registration-v1"
+  printf '%s\n' "$3" >"$home/change-now"
+  _sync CHANGE_AT=qa >/dev/null
+  _assert_path_missing "exclude lists, $1: it came during the sync" "$home/change-now"
+  _assert_all_see "$1" "$4"
+}
+_change_during_a_sync 'a change during a sync' '# nothing' \
+  "cp -p '$home/older' '$home/list'" "$both"
+_sync >/dev/null
+_assert_all_see 'the sync after a change' "$only_qa"
+_change_during_a_sync 'a list that goes during a sync' review \
+  "mv '$home/list' '$home/list.away'" "$only_qa"
+mv "$home/list.away" "$home/list"
+_assert_contains "exclude lists, it is back: nothing is left to do" 'registration current' "$(_sync)"
+
+printf 'review\n\0# more\n' >"$home/list"
+_assert_eq "exclude lists, a NUL byte: nothing to say about it" \
+  'gstack skill registration' "$(_sync)"
+_assert_all_see 'a NUL byte' "$only_qa"
+
+# A name that does not count must not be a silent mistake on a host that is in order.
+printf 'qa\n' >"$lists/40-more.txt"
+_assert_contains "exclude lists, a name that does not count: the sync says so" \
+  "not read as a list of exclusions, because its name has other characters than letters, digits, - and _: $lists/40-more.txt" "$(_sync)"
+_assert_all_see 'a name that does not count' "$only_qa"
+rm "$lists/40-more.txt"
+_sync >/dev/null
+
+printf '# nothing\n' >"$home/policy"
+_sync GSTACK_REGISTER_SKILL_EXCLUDE_FILE="$home/policy" >/dev/null
+_assert_all_see 'a caller that names the policy file' "$both"
+_sync >/dev/null
+_assert_all_see 'a caller that does not' "$only_qa"
+
+# A list that is there and cannot be read says nothing about what to leave out.
+# Nothing may come back then, also not with a change in the checkout.
+# Args: $1 = what is wrong, $2 = the path that the sync must name
+_assert_stays() {
+  local output rc
+  output=$(_sync)
+  rc=$?
+  _assert_exit "exclude lists, $1: the sync fails" 1 "$rc"
+  _assert_contains "exclude lists, $1: it says why" "cannot read $2, which says what to leave out" "$output"
+  _assert_all_see "$1" "$only_qa"
+}
+mv "$home/list" "$home/list.away"
+_assert_stays 'a link that leads nowhere' "$lists/10-first"
+sleep 1
+_write_skill qa 'second version'
+_assert_stays 'the same with news in the checkout' "$lists/10-first"
+rm "$home/.cache/gstack-register/registration-v1"
+_assert_stays 'the same without a cache' "$lists/10-first"
+mv "$home/list.away" "$home/list"
+mv "$lists" "$home/folder"
+ln -s "$home/nowhere" "$lists"
+_assert_stays 'a folder that leads nowhere' "$lists"
+rm "$lists"
+printf 'review\n' >"$lists"
+_assert_stays 'a file where the folder should be' "$lists"
+rm "$lists"
+mv "$home/folder" "$lists"
+mv "$home/.config/gstack-register" "$home/config.away"
+ln -s "$home/nowhere" "$home/.config/gstack-register"
+_assert_stays 'a configuration folder that leads nowhere' "$home/.config/gstack-register"
+rm "$home/.config/gstack-register"
+mv "$home/config.away" "$home/.config/gstack-register"
+printf '%s' "$lists/10-first" >"$home/bad-list"
+_assert_stays 'a list with a read error' "$lists/10-first"
+rm "$home/bad-list"
+ln -s "$home/nowhere" "$home/.config/gstack-register/skills-exclude"
+_assert_stays 'a policy file that leads nowhere' "$home/.config/gstack-register/skills-exclude"
+rm "$home/.config/gstack-register/skills-exclude"
+mkdir "$home/.config/gstack-register/skills-exclude"
+_assert_stays 'a folder where the policy file should be' "$home/.config/gstack-register/skills-exclude"
+rmdir "$home/.config/gstack-register/skills-exclude"
+# Root reads everything.
+if [ "$(id -u)" != 0 ]; then
+  chmod 000 "$home/list"
+  _assert_stays 'a list without read permission' "$lists/10-first"
+  chmod 600 "$home/list"
+  chmod 000 "$lists"
+  _assert_stays 'a folder without read permission' "$lists"
+  chmod 700 "$lists"
+  chmod 000 "$home/.config/gstack-register"
+  _assert_stays 'a configuration folder without permission' "$home/.config/gstack-register"
+  chmod 700 "$home/.config/gstack-register"
+fi
+_sync >/dev/null
+_assert_all_see 'readable again' 'qa:second review:none ship:none '
+
+ln -s "$home/nowhere" "$lists/30-third"
+env -i HOME="$home" PATH="$agent_bin:$fixture_tools" GSTACK_REGISTER_MUSE_FOLLOWS_HOME=1 \
+  GSTACK_REGISTER_SOURCE_DIR="$gstack_dir" bash "$repo_root/bin/gstack-register" uninstall >/dev/null 2>&1
+_assert_exit "exclude lists: an uninstall does not need them" 0 "$?"
+_assert_all_see 'after an uninstall' 'qa:none review:none ship:none '
 
 _test_summary

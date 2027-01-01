@@ -101,6 +101,58 @@ _assert_not_contains "exclude list: does not warn about an entry that matched" \
 _assert_eq "exclude list: a typo leaves other skills registered" \
   "diagram ios-fix ios-qa qa ship " "$(_scan_names)"
 
+# --- more lists in the folder beside the policy file ----------------------
+# Print what a scan warns about, with paths below the configuration folder.
+_list_warnings() {
+  _gstack_register_reset_source_cache
+  _gstack_register_load_source_skills "$gstack_dir" 2>&1 >/dev/null |
+    sed "s|$config/||g"
+}
+config="$work/config/gstack-register"
+mkdir -p "$config/skills-exclude.d"
+unset GSTACK_REGISTER_SKILL_EXCLUDE_FILE
+export XDG_CONFIG_HOME="$work/config"
+_assert_eq "exclude lists: an empty folder leaves nothing out" \
+  "browse diagram ios-fix ios-qa qa ship " "$(_scan_names)"
+printf 'gstack-qa # as in the policy file\n' >"$config/skills-exclude.d/20-more"
+_assert_eq "exclude lists: one in the folder counts without the policy file" \
+  "browse diagram ios-fix ios-qa ship " "$(_scan_names)"
+printf 'browse' >"$config/skills-exclude"
+printf 'browse\nship' >"$config/skills-exclude.d/10_First"
+_assert_eq "exclude lists: all of them count together" \
+  "diagram ios-fix ios-qa " "$(_scan_names)"
+_assert_eq "exclude lists: nothing to say about lists that are right" "" "$(_list_warnings)"
+
+for name in .hidden more~ '#more#' more.bak more.orig more.rej more.tmp; do
+  printf 'diagram\n' >"$config/skills-exclude.d/$name"
+done
+mkdir "$config/skills-exclude.d/folder"
+printf 'diagram\n' >"$config/skills-exclude.d/folder/list"
+_assert_eq "exclude lists: hidden files, leftovers and folders do not count" \
+  "diagram ios-fix ios-qa " "$(_scan_names)"
+_assert_eq "exclude lists: nothing to say about hidden files and leftovers" "" "$(_list_warnings)"
+printf 'diagram\n' >"$config/skills-exclude.d/more.txt"
+_assert_eq "exclude lists: another name does not count" \
+  "diagram ios-fix ios-qa " "$(_scan_names)"
+_assert_eq "exclude lists: another name is no silent mistake" \
+  "gstack: not read as a list of exclusions, because its name has other characters than letters, digits, - and _: skills-exclude.d/more.txt" \
+  "$(_list_warnings)"
+rm "$config/skills-exclude.d/more.txt"
+
+printf 'browse\ntypo-one\ntypo-two\n' >"$config/skills-exclude"
+printf 'typo-two\n' >"$config/skills-exclude.d/10_First"
+printf 'qa\n' >"$config/skills-exclude.d/20-more"
+_assert_eq "exclude lists: a name that matches nothing is named with its list" \
+  "gstack: exclusion matched no upstream skill: gstack-typo-one gstack-typo-two (skills-exclude)
+gstack: exclusion matched no upstream skill: gstack-typo-two (skills-exclude.d/10_First)" \
+  "$(_list_warnings)"
+
+export GSTACK_REGISTER_SKILL_EXCLUDE_FILE="$config/skills-exclude"
+_assert_eq "exclude lists: a caller that names the policy file names all of it" \
+  "diagram ios-fix ios-qa qa ship " "$(_scan_names)"
+export GSTACK_REGISTER_SKILL_EXCLUDE_FILE="$exclude"
+unset XDG_CONFIG_HOME
+
 # --- the loaded inventory reflects exclusions -----------------------------
 printf 'browse\nqa\n' >"$exclude"
 _gstack_register_reset_source_cache
